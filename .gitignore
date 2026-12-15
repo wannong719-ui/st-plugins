@@ -1,0 +1,11 @@
+# Release attachments and local builds
+*.stplugin
+*.exe
+/out/
+/target/
+
+# Signing material
+*.dpapi
+*.pfx
+*.pem
+*.key
