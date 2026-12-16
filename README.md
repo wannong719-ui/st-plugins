@@ -1,6 +1,6 @@
 # ST 插件
 
-本仓库用于分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`main` 分支保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
+本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`main` 分支根目录保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
 
 ## 安装与使用
 
@@ -13,9 +13,26 @@
 
 插件会收到选区或所选图片，并以当前用户权限运行。签名用于验证来源和文件完整性，插件仍可访问当前用户有权访问的文件和网络。
 
+## 本地调试
+
+将 `st` 和 `st-plugins` 放在同一父目录，在 Windows x64 上安装 Rust MSVC 工具链、Visual Studio C++ 桌面开发工具和 Windows SDK。在本仓库根目录以普通用户身份运行 PowerShell 7.2 或更新版本。
+
+| 命令 | 用途 |
+| --- | --- |
+| `.\Dev.ps1` | 编译二维码插件并启动 ST Dev。请先退出已运行的 ST Dev，Beta 和正式版可以继续运行 |
+| `.\Dev.ps1 -NoHotkeys` | 启动 ST Dev，本次不注册全局快捷键。可从托盘截图或使用「选图运行」 |
+| `.\Dev.ps1 -BuildOnly` | 仅重新编译二维码插件。可在另一个终端运行，下一次调用立即生效 |
+| `.\Dev.ps1 -Test` | 生成测试二维码，验证 ST 能加载并调用插件，模拟同一路径下的 EXE 重新生成。无需退出 ST 或使用签名密钥 |
+
+启动后在「扩展管理」中点击「选图运行」，或按 Ctrl+Shift+F1 框选二维码后点击工具栏图标。调试信息写入标准错误流即可在启动终端查看。要在算法中长时间停留，可在 IDE 里调试 `reads_generated_qr` 单元测试。
+
+新增插件时，先自行编译 EXE，再在 [dev.toml](dev.toml) 添加一个 `[[plugins]]` 条目，指定唯一 ID、名称、描述、三段版本号和 EXE 相对路径，然后点击「重载配置」。路径以配置所在目录为基准，不能指向目录外。重载失败时保留上次成功载入的配置。修改 EXE 无需重载或递增版本号。
+
+本地插件会以当前用户权限运行，**仅加载自己信任的程序**。只有 Debug 版 ST 显式指定 `--dev-plugins` 后才会读取这份配置。开发设置和历史记录使用独立的 `ST-Dev` 目录，签名目录、正式插件及其备份保持不变。
+
 ## 开发图片插件
 
-ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独立进程，发送一张图片并读取文本结果。可参考主项目的 [二维码识别源码](https://github.com/wannong719-ui/st/blob/main/plugin-kit/qrcode/src/main.rs)。
+ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独立进程，发送一张图片并读取文本结果。可参考[二维码识别源码](plugins/qrcode/src/main.rs)。
 
 | 项目 | 要求 |
 | --- | --- |
@@ -47,7 +64,7 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ## 维护与发布
 
-打包脚本、测试脚本和参考实现位于 [主项目的 plugin-kit](https://github.com/wannong719-ui/st/tree/main/plugin-kit)。下列 PowerShell 命令从本仓库根目录执行，假设 `st` 和 `st-plugins` 位于同一父目录。
+签名打包和安装测试脚本位于[主项目的 plugin-kit](https://github.com/wannong719-ui/st/tree/main/plugin-kit)。下列 PowerShell 命令从本仓库根目录执行，假设 `st` 和 `st-plugins` 位于同一父目录。
 
 ### 本地校验
 

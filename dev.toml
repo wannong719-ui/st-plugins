@@ -1,0 +1,7 @@
+# Paths are relative to this file. Only list local builds you trust.
+[[plugins]]
+id = "st.qrcode"
+name = "二维码识别"
+description = "在本机读取截图中的二维码"
+version = "1.0.0"
+executable = "plugins/qrcode/target/debug/st-qrcode.exe"
