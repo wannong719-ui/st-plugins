@@ -2,6 +2,16 @@
 . "$PSScriptRoot/Plugin.ps1"
 $PSNativeCommandUseErrorActionPreference = $true
 
+function Assert-PluginRun($Run, [string]$Repository) {
+    $owner = $Repository.Split('/')[0]
+    if ($Run.path -cne '.github/workflows/release.yml' -or $Run.event -cne 'push' -or
+        $Run.conclusion -ne 'success' -or $Run.head_branch -cne 'main' -or
+        $Run.repository.full_name -ne $Repository -or $Run.head_repository.full_name -ne $Repository -or
+        $Run.actor.login -ne $owner -or $Run.triggering_actor.login -ne $owner) {
+        throw '需要由仓库所有者触发、已成功的 main 插件打包记录。'
+    }
+}
+
 function Get-PluginTags([string]$Title) {
     $tags = @{}
     $rest = $Title.TrimStart()
