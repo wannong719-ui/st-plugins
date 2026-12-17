@@ -9,7 +9,7 @@ $repo = $env:GITHUB_REPOSITORY
 $package = Join-Path $PWD "signed/$file"
 $hash = (Get-FileHash -LiteralPath $package).Hash
 function Assert-PluginTag {
-    $actual = gh api "repos/$repo/commits/$Tag" --jq .sha
+    $actual = gh api "repos/$repo/commits/refs/tags/$Tag" --jq .sha
     if ($LASTEXITCODE -or $actual -cne $Commit) { throw '标签已移动，停止发布。' }
 }
 function Assert-PluginDownload([string]$Directory) {

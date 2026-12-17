@@ -1,51 +1,80 @@
 name: Plugin release
 on:
   push:
-    tags: ['qrcode-v*', 'translate-v*', 'textpick-v*', 'paddleocr-v*']
+    branches: [main]
 
 permissions:
   contents: read
 
-concurrency:
-  group: plugin-release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  build:
-    if: ${{ !github.event.deleted && !github.event.forced }}
-    runs-on: windows-latest
+  plan:
+    if: >-
+      github.actor == github.repository_owner &&
+      !github.event.deleted && !github.event.forced && !github.event.created
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      commit: ${{ steps.source.outputs.commit }}
+      tags: ${{ steps.plan.outputs.tags }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        id: source
         with:
           persist-credentials: false
-      - name: Test and build the tagged plugin
+      - name: Check the owner merge and plugin versions
+        id: plan
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./release/Plan.ps1
+          $tags = @(Get-MergedPluginTags $env:GITHUB_REPOSITORY $env:GITHUB_SHA)
+          if (!$tags.Count) {
+            "没有匹配的插件发布请求，跳过打包。" >> $env:GITHUB_STEP_SUMMARY
+            return
+          }
+          "tags=$(ConvertTo-Json -InputObject $tags -Compress)" >> $env:GITHUB_OUTPUT
+          "本次打包：$($tags -join '、')" >> $env:GITHUB_STEP_SUMMARY
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.tags != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.plan.outputs.tags) }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Test and build one plugin
+        shell: pwsh
+        env:
+          PLUGIN_TAG: ${{ matrix.tag }}
         run: |
           . ./release/Plugin.ps1
           $PSNativeCommandUseErrorActionPreference = $true
-          $slug = (Get-PluginRelease $env:GITHUB_REF_NAME).Slug
+          $slug = (Get-PluginRelease $env:PLUGIN_TAG).Slug
           Set-Location "plugins/$slug"
           cargo fmt -- --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked --release
           cargo build --locked --release
           New-Item -ItemType Directory ../../unsigned | Out-Null
-          Copy-Item -LiteralPath "target/release/st-$slug.exe" -Destination ../../unsigned/plugin.exe
+          Copy-Item -LiteralPath "target/release/st-$slug.exe" -Destination ../../unsigned
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: unsigned-plugin
-          path: unsigned/plugin.exe
+          name: unsigned-${{ matrix.tag }}
+          path: unsigned/*.exe
           if-no-files-found: error
           overwrite: true
 
   sign:
-    needs: build
+    needs: [plan, build]
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: windows-latest
-    outputs:
-      digest: ${{ steps.package.outputs.digest }}
+    environment: plugin-release
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -56,102 +85,34 @@ jobs:
             /Test-Catalog.ps1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: unsigned-plugin
+          pattern: unsigned-*
+          merge-multiple: true
           path: unsigned
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: main
-          path: preflight
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.gitattributes
-            /index.json
-            /index.sig
-      - name: Sign and verify plugin
-        id: package
+      - name: Sign and verify all selected plugins
         shell: pwsh
         env:
           ST_PLUGIN_SIGNING_KEY: ${{ secrets.ST_PLUGIN_SIGNING_KEY }}
+          PLUGIN_TAGS: ${{ needs.plan.outputs.tags }}
         run: |
           . ./release/Plugin.ps1
-          $release = Get-PluginRelease $env:GITHUB_REF_NAME
           $pub = "$PWD/release/publisher.blob"
           $key = Open-PluginKey $pub
           try {
-            $package = New-PluginPackage $release "$PWD/unsigned/plugin.exe" "$PWD/signed" $key
-            $item = Read-PluginPackage $release $package $pub
-            $null = Merge-PluginCatalog $item "$PWD/preflight" $key $pub
-            "digest=$($item.sha256)" >> $env:GITHUB_OUTPUT
+            foreach ($tag in (ConvertFrom-Json $env:PLUGIN_TAGS)) {
+              $r = Get-PluginRelease $tag
+              $package = New-PluginPackage $r "$PWD/unsigned/st-$($r.Slug).exe" "$PWD/signed" $key
+              $item = Read-PluginPackage $r $package $pub
+              "$($r.File) SHA256 $($item.sha256)" >> $env:GITHUB_STEP_SUMMARY
+            }
           } finally { $key.Dispose() }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: signed-plugin
+          name: signed-plugins
           path: signed/*.stplugin
           if-no-files-found: error
           overwrite: true
-
-  publish:
-    needs: [build, sign]
-    permissions:
-      contents: write
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          sparse-checkout: release
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: signed-plugin
-          path: signed
-      - name: Publish and verify the release asset
+      - name: Show the owner command
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_COMMIT: ${{ needs.build.outputs.commit }}
-        run: ./release/Publish.ps1 -Tag $env:GITHUB_REF_NAME -Commit $env:RELEASE_COMMIT
-
-  catalog:
-    needs: [sign, publish]
-    permissions:
-      contents: write
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /release/
-            /Test-Catalog.ps1
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: main
-          path: catalog
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /.gitattributes
-            /index.json
-            /index.sig
-      - name: Download the published package
-        shell: pwsh
-        env:
-          PACKAGE_HASH: ${{ needs.sign.outputs.digest }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          . ./release/Plugin.ps1
-          $file = (Get-PluginRelease $env:GITHUB_REF_NAME).File
-          gh release download $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --pattern $file --dir published
-          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "published/$file").Hash -ne $env:PACKAGE_HASH) {
-            throw '已发布的安装包缺失或哈希不匹配。'
-          }
-      - name: Verify, merge and sign the main catalog
-        shell: pwsh
-        env:
-          ST_PLUGIN_SIGNING_KEY: ${{ secrets.ST_PLUGIN_SIGNING_KEY }}
-        run: |
-          . ./release/Plugin.ps1
-          $file = (Get-PluginRelease $env:GITHUB_REF_NAME).File
-          ./release/Update-Catalog.ps1 -Tag $env:GITHUB_REF_NAME -Package "$PWD/published/$file" -Checkout "$PWD/catalog"
-          "已发布并收录 $file" >> $env:GITHUB_STEP_SUMMARY
+          "安装包已验签，尚未公开发布。请在本机仓库根目录用 PowerShell 执行：" >> $env:GITHUB_STEP_SUMMARY
+          "    ./release/Complete-Release.ps1 -RunId $env:GITHUB_RUN_ID -Publish" >> $env:GITHUB_STEP_SUMMARY
