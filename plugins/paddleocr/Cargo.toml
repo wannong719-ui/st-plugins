@@ -1,0 +1,17 @@
+[package]
+name = "st-paddleocr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "download-binaries"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1"
+
+[build-dependencies]
+sha2 = "0.10"
+
+# Keep the per-pixel detector and CTC decoder responsive in ST Dev.
+[profile.dev]
+opt-level = 2

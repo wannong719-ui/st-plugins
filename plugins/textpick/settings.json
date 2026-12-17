@@ -1,0 +1,10 @@
+{
+  "note": "默认复制后退出截图。多次选词时按住 Ctrl 多选，按 Ctrl+Shift+C 追加复制。",
+  "fields": [
+    { "key": "multi_pick", "label": "多次选词", "kind": "toggle", "default": "false", "section": "复制行为" },
+    { "key": "auto_copy", "label": "选中文字自动复制", "kind": "toggle", "default": "false" },
+    { "key": "separator", "label": "多段文字分隔符", "kind": "choice", "choices": ["换行", "空格", "无", "逗号"], "default": "换行" },
+    { "key": "underline", "label": "显示文字下划线", "kind": "toggle", "default": "true", "section": "显示" },
+    { "key": "notify", "label": "复制成功提示", "kind": "toggle", "default": "true" }
+  ]
+}
