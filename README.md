@@ -137,7 +137,7 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ## 维护与发布
 
-[Plugin tests](.github/workflows/plugins.yml) 在源码分支推送和 PR 上检查四个插件及发布脚本。合并后按 PR 标题打包，仓库所有者在本机确认发布。
+[Plugin tests](.github/workflows/plugins.yml) 在源码分支推送和 PR 上检查四个插件及发布脚本。仓库所有者合并带插件版本标记的 PR 后，GitHub Actions 自动打包、发布并更新签名目录。
 
 | 插件 | 首次标签 | 插件接口 | 最低 ST 版本 |
 | --- | --- | --- | --- |
@@ -148,9 +148,10 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ### 维护者配置
 
-- 保护 `main`、`catalog` 和四种插件发布标签，只允许所有者创建或更新。Actions 只读仓库，无需部署密钥。首次正式发布会创建独立的 `catalog` 分支。
+- 保持 `main` 仅允许所有者写入。私有 GitHub App 只安装到本仓库，授予 Contents 读写权限，并在规则集中允许它创建四种插件标签、创建和更新 `catalog`。禁止应用修改或删除标签、删除目录分支或强制推送。默认的 `GITHUB_TOKEN` 只读。
 - 将 GitHub 环境 `plugin-release` 限制为仅允许 **分支** `main`。在该环境配置 `ST_PLUGIN_SIGNING_KEY`。请勿在仓库级别另存一份。合并前审查工作流和签名脚本。
-- 使用最初保存插件密钥的 Windows 账户。需要 PowerShell 7.4 或更新版、Git、已登录所有者账号的 GitHub CLI 和本机的 `%LOCALAPPDATA%\ST-Publisher\plugin-rsa.dpapi`。本仓库 `release/publisher.blob` 必须与 ST 的 `plugin-kit/publisher.blob` 一致。插件私钥与主程序私钥分开保管。
+- 在同一个环境保存变量 `ST_RELEASE_APP_ID` 和私钥 Secret `ST_RELEASE_APP_KEY`。发布任务按需申请仅本仓库有效的短期令牌。本仓库 `release/publisher.blob` 必须与 ST 的 `plugin-kit/publisher.blob` 一致。插件私钥与主程序私钥分开保管。
+- 仅在首次配置密钥或本机应急发布时，使用最初保存插件密钥的 Windows 账户、PowerShell 7.4 或更新版、Git、已登录所有者账号的 GitHub CLI 和本机的 `%LOCALAPPDATA%\ST-Publisher\plugin-rsa.dpapi`。
 
 在仓库根目录执行 `.\release\Set-PluginSecret.ps1` 验证密钥。仅在尚未配置环境密钥时加 `-Upload`，脚本会先检查分支限制，并拒绝覆盖已有密钥。
 
@@ -166,18 +167,20 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 每个插件在同一标题里只能出现一次，版本独立递增，只接受无前导零的三段式版本号。新增插件时同步修改发布配置、标签保护规则、测试矩阵和本地配置。合并后不要改标题。流程仅接受与本次推送提交匹配、由所有者合并的 PR。直接推送没有对应 PR 时不会打包。
 
-1. [Plugin release](.github/workflows/release.yml) 在独立任务中编译、测试选中的插件。全部通过后，签名任务才读取环境密钥，生成并校验 `.stplugin`，上传到本次运行的 `signed-plugins`。此时尚未公开发布。
-2. 所有者在本机使用已经审核的发布脚本。打开成功的运行，在摘要中复制带有实际运行编号的命令。也可以按下例输入运行编号。第一条脚本命令仅下载、验签并显示哈希，第二条会公开发布。
+1. [Plugin release](.github/workflows/release.yml) 编译、测试选中的插件。全部通过后，签名任务生成并校验 `.stplugin`，上传到本次运行的 `signed-plugins`。
+2. [Plugin publish](https://github.com/wannong719-ui/st-plugins/actions/workflows/publish.yml) 自动核对打包记录、合并提交、版本和安装包签名。预检目录后一次推送本批标签，逐个创建并回读校验 Release，最后签名并提交到 `catalog`。完成后在新版 ST 的「扩展管理」刷新目录。
+
+### 补发与恢复
+
+部分 Release 可能在失败前已经公开。在原始产物过期前，由所有者打开 **Actions → Plugin publish → Run workflow**，选择 `main`，填写成功的 **Plugin release** 运行编号。补发复用原始安装包，无需重新编译。已存在的标签必须指向同一提交，附件内容必须相同。目录推送冲突会重新合并，最多尝试五次。不要移动标签、替换同名附件或手工修改签名目录。
+
+若需在本机应急处理，可在仓库根目录执行以下命令。第一条脚本命令只下载、验签并显示哈希，第二条会公开发布。
 
 ```powershell
 $runId = Read-Host '输入 Plugin release 运行编号'
 .\release\Complete-Release.ps1 -RunId $runId
 .\release\Complete-Release.ps1 -RunId $runId -Publish
 ```
-
-3. 脚本检查运行来源、提交历史、版本和签名，在临时目录预检整批目录变更。它一次推送本批标签，逐个创建和校验 Release，最后将整批条目签名并一次提交到 `catalog`。不会修改本机工作区或推送 `main`。可在新版 ST 的「扩展管理」刷新目录，仍读取 `main` 的旧客户端可下载兼容的安装包离线导入。
-
-若发布中途失败，部分 Release 可能已经公开。请在 Actions 产物过期前用**同一运行编号**重新执行命令。已存在的标签必须指向同一提交，附件内容必须相同。所有安装包通过校验后才写入目录，目录推送冲突会重新合并，最多尝试五次。不要移动标签、替换同名附件或手工修改签名目录。
 
 ### 本地校验
 

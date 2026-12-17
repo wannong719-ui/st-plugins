@@ -1,0 +1,78 @@
+name: Plugin publish
+on:
+  workflow_run:
+    workflows: [Plugin release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Plugin release 打包编号（使用原签名安装包）'
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'wannong719-ui/st-plugins' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.actor.login == github.repository_owner))
+    runs-on: windows-latest
+    environment: plugin-release
+    concurrency:
+      group: plugin-publish
+      cancel-in-progress: false
+    env:
+      SOURCE_RUN: ${{ inputs.run_id || github.event.workflow_run.id }}
+    steps:
+      - name: Check the signing job
+        id: check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:SOURCE_RUN -cnotmatch '\A[1-9][0-9]{0,18}\z') { throw '打包编号无效。' }
+          $sign = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:SOURCE_RUN/jobs" --jq '.jobs[] | select(.name == "sign") | .conclusion'
+          if ($sign -eq 'skipped' -and $env:GITHUB_EVENT_NAME -eq 'workflow_run') {
+            "本次合并未请求插件发布。" >> $env:GITHUB_STEP_SUMMARY
+            return
+          }
+          if ($sign -ne 'success') { throw '未找到成功的签名任务。' }
+          "publish=true" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.check.outputs.publish == 'true'
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /release/
+            /Test-Catalog.ps1
+            /.gitattributes
+      - name: Get a repository token
+        if: steps.check.outputs.publish == 'true'
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.ST_RELEASE_APP_ID }}
+          private-key: ${{ secrets.ST_RELEASE_APP_KEY }}
+          permission-contents: write
+      - name: Verify packages, publish releases and sign the catalog
+        if: steps.check.outputs.publish == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ST_RELEASE_TOKEN: ${{ steps.app.outputs.token }}
+          ST_PLUGIN_SIGNING_KEY: ${{ secrets.ST_PLUGIN_SIGNING_KEY }}
+        run: ./release/Complete-Release.ps1 -RunId $env:SOURCE_RUN -Publish

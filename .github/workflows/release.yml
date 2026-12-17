@@ -111,8 +111,7 @@ jobs:
           path: signed/*.stplugin
           if-no-files-found: error
           overwrite: true
-      - name: Show the owner command
+      - name: Show publication details
         shell: pwsh
         run: |
-          "安装包已验签，尚未公开发布。请在本机仓库根目录用 PowerShell 执行：" >> $env:GITHUB_STEP_SUMMARY
-          "    ./release/Complete-Release.ps1 -RunId $env:GITHUB_RUN_ID -Publish" >> $env:GITHUB_STEP_SUMMARY
+          "验签成功。Plugin publish 会自动发布。若需补发，在该工作流输入打包编号 $env:GITHUB_RUN_ID。" >> $env:GITHUB_STEP_SUMMARY

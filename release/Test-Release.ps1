@@ -38,6 +38,22 @@ $remote = Join-Path $root 'origin.git'
 $rsa = [Security.Cryptography.RSACng]::new(3072)
 $signing = $null
 try {
+    $source = @{
+        path = '.github/workflows/release.yml'; event = 'push'; conclusion = 'success'; head_branch = 'main'
+        repository = @{full_name='owner/test'}; head_repository = @{full_name='owner/test'}
+        actor = @{login='owner'}; triggering_actor = @{login='owner'}
+    }
+    Assert-PluginRun $source 'owner/test'
+    $invalid = @{
+        path = '.github/workflows/plugins.yml'; event = 'pull_request'; conclusion = 'failure'; head_branch = 'dev'
+        repository = @{full_name='owner/other'}; head_repository = @{full_name='fork/test'}
+        actor = @{login='other'}; triggering_actor = @{login='other'}
+    }
+    foreach ($field in $invalid.Keys) {
+        $candidate = $source.Clone()
+        $candidate[$field] = $invalid[$field]
+        Assert-Rejected { Assert-PluginRun $candidate 'owner/test' } '打包记录'
+    }
     $tags = @(Get-PluginTags '[translate-v0.2.0][textpick-v0.1.1] 改进联动')
     if ($tags.Count -ne 2 -or $tags -notcontains 'translate-v0.2.0' -or $tags -notcontains 'textpick-v0.1.1') {
         throw '多插件标题解析失败'
