@@ -1,6 +1,6 @@
 # ST 插件
 
-本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`main` 分支根目录保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
+本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`catalog` 分支根目录保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
 
 ## 安装与使用
 
@@ -126,7 +126,7 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ## 维护与发布
 
-[Plugin tests](.github/workflows/plugins.yml) 在分支推送和 PR 上检查四个插件并测试发布脚本。[Plugin release](.github/workflows/release.yml) 在推送新插件标签时只构建对应插件。成功后会公开发布安装包，并向 `main` 提交签名目录。推送普通分支不发布插件。
+[Plugin tests](.github/workflows/plugins.yml) 在源码分支推送和 PR 上检查四个插件及发布脚本。合并后按 PR 标题打包，仓库所有者在本机确认发布。
 
 | 插件 | 首次标签 | 插件接口 | 最低 ST 版本 |
 | --- | --- | --- | --- |
@@ -135,47 +135,49 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 | 截图取词 | `textpick-v0.1.0` | v2 | 0.3.0 |
 | PaddleOCR | `paddleocr-v0.1.0` | v1 | 0.3.0 |
 
-### 一次性配置
+### 维护者配置
 
-1. 在 GitHub 仓库规则中限制谁可以创建和移动发布标签，保护 `main` 和工作流文件。发布任务需要使用 `GITHUB_TOKEN` 创建 Release 和向 `main` 推送目录提交。若该分支只允许通过 PR 合并，需要为目录更新安排相应权限。
-2. 本仓库的 [publisher.blob](release/publisher.blob) 必须与 ST 的 `plugin-kit/publisher.blob` 完全一致。请使用原发布者的 Windows 账户及本机已有的 `%LOCALAPPDATA%\ST-Publisher\plugin-rsa.dpapi`。请勿将私钥提交到仓库、粘贴到命令行或与主程序签名密钥混用。
-3. 在本机安装 GitHub CLI 并登录有权限的账号。在仓库根目录使用 PowerShell 7.4 或更高版本运行以下命令。第一条只验证密钥，第二条将 PKCS#8 私钥经标准输入交给 GitHub CLI 加密，保存为 `wannong719-ui/st-plugins` 的 Actions Secret `ST_PLUGIN_SIGNING_KEY`。脚本不会覆盖已有 Secret。
+- 保护 `main`、`catalog` 和四种插件发布标签，只允许所有者创建或更新。Actions 只读仓库，无需部署密钥。首次正式发布会创建独立的 `catalog` 分支。
+- 将 GitHub 环境 `plugin-release` 限制为仅允许 **分支** `main`。在该环境配置 `ST_PLUGIN_SIGNING_KEY`。请勿在仓库级别另存一份。合并前审查工作流和签名脚本。
+- 使用最初保存插件密钥的 Windows 账户。需要 PowerShell 7.4 或更新版、Git、已登录所有者账号的 GitHub CLI 和本机的 `%LOCALAPPDATA%\ST-Publisher\plugin-rsa.dpapi`。本仓库 `release/publisher.blob` 必须与 ST 的 `plugin-kit/publisher.blob` 一致。插件私钥与主程序私钥分开保管。
+
+在仓库根目录执行 `.\release\Set-PluginSecret.ps1` 验证密钥。仅在尚未配置环境密钥时加 `-Upload`，脚本会先检查分支限制，并拒绝覆盖已有密钥。
+
+### 发布一个或多个插件
+
+在合并到 `main` 之前编辑 **PR 标题**，检查 `version` 任务摘要。不要先手动推送标签。
+
+| PR 标题示例 | 合并后的行为 |
+| --- | --- |
+| `优化截图取词` | 只测试 |
+| `[translate-v0.1.0] 增加翻译功能` | 打包翻译插件 |
+| `[translate-v0.2.0][textpick-v0.1.1] 改进联动` | 并行打包两个插件 |
+
+每个插件在同一标题里只能出现一次，版本独立递增，只接受无前导零的三段式版本号。新增插件时同步修改发布配置、标签保护规则、测试矩阵和本地配置。合并后不要改标题。流程仅接受与本次推送提交匹配、由所有者合并的 PR。直接推送没有对应 PR 时不会打包。
+
+1. [Plugin release](.github/workflows/release.yml) 在独立任务中编译、测试选中的插件。全部通过后，签名任务才读取环境密钥，生成并校验 `.stplugin`，上传到本次运行的 `signed-plugins`。此时尚未公开发布。
+2. 所有者在本机使用已经审核的发布脚本。打开成功的运行，在摘要中复制带有实际运行编号的命令。也可以按下例输入运行编号。第一条脚本命令仅下载、验签并显示哈希，第二条会公开发布。
 
 ```powershell
-.\release\Set-PluginSecret.ps1
-.\release\Set-PluginSecret.ps1 -Upload
+$runId = Read-Host '输入 Plugin release 运行编号'
+.\release\Complete-Release.ps1 -RunId $runId
+.\release\Complete-Release.ps1 -RunId $runId -Publish
 ```
 
-### 发布单个插件
+3. 脚本检查运行来源、提交历史、版本和签名，在临时目录预检整批目录变更。它一次推送本批标签，逐个创建和校验 Release，最后将整批条目签名并一次提交到 `catalog`。不会修改本机工作区或推送 `main`。可在新版 ST 的「扩展管理」刷新目录，仍读取 `main` 的旧客户端可下载兼容的安装包离线导入。
 
-先把通过审核的源码及工作流推送到 `main`。首次发布前不要手工提交本地测试用的 `index.json` 和 `index.sig`。以下示例会公开发布 AI 翻译。
-
-```powershell
-git tag translate-v0.1.0
-git push origin refs/tags/translate-v0.1.0
-```
-
-每个插件单独递增三段版本号，逐个推送标签。安装包版本取自标签，开发配置和 Cargo 源文件不被改写。标签只接受上表中的插件名及无前导零的正式版本。新增插件时同步修改 [发布配置](release/Plugin.ps1)、工作流标签过滤器、测试矩阵和本地配置。
-
-1. **构建**。检查格式、运行 Clippy 和 Release 测试，使用锁定的依赖编译 Windows x64 EXE。编译任务无签名密钥。
-2. **签名**。在独立环境生成签名包，核对公钥、签名、EXE、包大小及版本，预检最新目录。只有安装包签名和目录签名步骤接收插件密钥。
-3. **发布**。创建草稿，下载并比对附件，确认标签仍指向构建提交后公开发布，再次回读校验。以 AI 翻译为例，附件名为 `translate-0.1.0.stplugin`。
-4. **更新目录**。重新下载已发布附件，校验哈希和签名，读取 `main` 最新目录并验签，合并对应条目后一起提交 `index.json` 和 `index.sig`。遇到其他提交会重新获取并合并，最多尝试五次，不强推。完成后在 ST 的「扩展管理」中刷新目录。下次开发前用 `git pull --ff-only` 同步目录提交。
-
-如果 Release 已发布但目录更新失败，修复权限或网络问题后，在 Actions 中选择 **Re-run failed jobs**。重复收录同一安装包不会产生新提交。脚本拒绝回退版本或替换同版本的不同内容。若发现草稿或公开附件与构建结果不同，请先核查，修复后使用新版本。不要移动已发布标签或手工格式化签名目录。
+若发布中途失败，部分 Release 可能已经公开。请在 Actions 产物过期前用**同一运行编号**重新执行命令。已存在的标签必须指向同一提交，附件内容必须相同。所有安装包通过校验后才写入目录，目录推送冲突会重新合并，最多尝试五次。不要移动标签、替换同名附件或手工修改签名目录。
 
 ### 本地校验
 
 ```powershell
-# 临时密钥和本地 Git 仓库，验证签名、并发更新、重复收录及篡改检测
+# 使用临时密钥和本地 Git 仓库测试，不会发布
 .\release\Test-Release.ps1
-
-# 用四个插件已有的 Release EXE 重跑同一组测试
 .\release\Test-Release.ps1 -UseBuilds
 
-# 首次发布并拉取目录后，验证目录及已下载的安装包
-.\Test-Catalog.ps1
-.\Test-Catalog.ps1 -PackagePath .\out\translate-0.1.0.stplugin
+# 已发布后，指定 catalog 分支的独立检出目录
+.\Test-Catalog.ps1 -Directory ..\st-plugins-catalog
+.\Test-Catalog.ps1 -Directory ..\st-plugins-catalog -PackagePath .\out\translate-0.1.0.stplugin
 ```
 
 ### PaddleOCR 构建依赖

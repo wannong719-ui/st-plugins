@@ -1,12 +1,36 @@
 name: Plugin tests
 on:
   push:
-    branches: ['**']
+    branches-ignore: [catalog]
   pull_request:
+    types: [opened, reopened, synchronize, edited]
 permissions:
   contents: read
 jobs:
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate plugin version markers
+        shell: pwsh
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./release/Plan.ps1
+          $tags = @(Get-PluginTags $env:PR_TITLE)
+          if (!$tags.Count) {
+            "仅测试，无插件发布请求。" >> $env:GITHUB_STEP_SUMMARY
+            return
+          }
+          $existing = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name')
+          Assert-PluginVersions $tags $existing
+          "合并到 main 后打包：$($tags -join '、')" >> $env:GITHUB_STEP_SUMMARY
   release-tests:
+    if: github.event.action != 'edited'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -14,6 +38,7 @@ jobs:
           persist-credentials: false
       - run: ./release/Test-Release.ps1
   plugins:
+    if: github.event.action != 'edited'
     strategy:
       matrix:
         plugin: [qrcode, translate, textpick, paddleocr]

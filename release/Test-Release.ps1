@@ -1,7 +1,7 @@
 #requires -Version 7.4
 [CmdletBinding()]
 param([switch]$UseBuilds)
-. "$PSScriptRoot/Plugin.ps1"
+. "$PSScriptRoot/Plan.ps1"
 $PSNativeCommandUseErrorActionPreference = $true
 function Assert-Rejected([scriptblock]$Action, [string]$Expected) {
     try { & $Action } catch {
@@ -38,6 +38,19 @@ $remote = Join-Path $root 'origin.git'
 $rsa = [Security.Cryptography.RSACng]::new(3072)
 $signing = $null
 try {
+    $tags = @(Get-PluginTags '[translate-v0.2.0][textpick-v0.1.1] 改进联动')
+    if ($tags.Count -ne 2 -or $tags -notcontains 'translate-v0.2.0' -or $tags -notcontains 'textpick-v0.1.1') {
+        throw '多插件标题解析失败'
+    }
+    if ((Get-PluginTags '[qrcode-v1.0.0] 扫码') -cne 'qrcode-v1.0.0') { throw '单插件标题解析失败' }
+    if ((Get-PluginTags '优化 [translate-v0.1.0]') -or (Get-PluginTags '[docs] 文档')) { throw '误触发发布' }
+    Assert-Rejected { Get-PluginTags '[qrcode-v1.0.0][qrcode-v1.1.0]' } '插件重复'
+    Assert-Rejected { Get-PluginTags '[translate-v1.0.0][unknown-v1.0.0]' } '标签无效'
+    Assert-Rejected { Get-PluginTags '[textpick-v0.3]' } '标签无效'
+    Assert-Rejected { Get-PluginTags '[translate-v1.0.0][textpick-v0.1.0' } '右方括号'
+    Assert-Rejected { Assert-PluginVersions $tags @('translate-v0.3.0') } '必须高于'
+    Assert-Rejected { Assert-PluginVersions $tags @('translate-v0.2.0 abc') 'other' } '必须高于'
+    Assert-PluginVersions $tags @('translate-v0.2.0 abc','qrcode-v9.0.0') 'abc'
     foreach ($tag in 'bad-v1.0.0','translate-v0.01.0','translate-v1.2','textpick-v1.0.0-rc1','PADDLEOCR-v1.2.3') {
         Assert-Rejected { Get-PluginRelease $tag } '标签无效'
     }
@@ -46,17 +59,23 @@ try {
     Assert-Rejected { Open-PluginKey "$PSScriptRoot/publisher.blob" } '不匹配'
     Set-TestKey
     $signing = Open-PluginKey $pub
-    git init --bare --initial-branch=main $remote
-    git init --initial-branch=main $checkout
+    git init --bare --initial-branch=catalog $remote
+    git init --initial-branch=catalog $checkout
     git -C $checkout remote add origin $remote
-    Copy-Item -LiteralPath "$PSScriptRoot/../.gitattributes" -Destination $checkout
-    git -C $checkout add .gitattributes
-    git -C $checkout -c user.name=tests -c user.email=tests@example.invalid commit -m init
-    git -C $checkout push origin main
-    git -C $checkout sparse-checkout set --no-cone '/.gitattributes' '/index.json' '/index.sig'
-    # Inject a competing real push between reading main and the first catalog push.
+    git -C $checkout config user.name tests
+    git -C $checkout config user.email tests@example.invalid
+    $batch = @('translate-v0.1.0','qrcode-v1.0.0')
+    $files = @($batch | ForEach-Object { New-TestRelease $_ })
+    Set-TestKey
+    & "$PSScriptRoot/Update-Catalog.ps1" -Tag $batch -Package $files -Checkout $checkout -PublicKey $pub
+    if ((git -C $checkout rev-list --count HEAD) -ne 1 -or (git -C $checkout ls-remote origin refs/heads/main)) {
+        throw '首次发布必须只写入一次独立的 catalog 分支'
+    }
+    # Inject a competing push between reading catalog and publishing the next batch.
     $other = Join-Path $root 'other'
     git clone $remote $other
+    git -C $other config user.name tests
+    git -C $other config user.email tests@example.invalid
     $otherPackage = New-TestRelease 'paddleocr-v0.1.0'
     $race = @{ pending = $true }
     function git {
@@ -67,10 +86,9 @@ try {
         }
         & git.exe @args
     }
-    foreach ($tag in 'translate-v0.1.0','qrcode-v1.0.0','textpick-v0.1.0') {
-        $package = New-TestRelease $tag
-        Update-TestCatalog $tag $package
-    }
+    $tag = 'textpick-v0.1.0'
+    $package = New-TestRelease $tag
+    Update-TestCatalog $tag $package
     # Stub the GitHub CLI. No network, real releases or repository secrets in tests.
     $stateMock = @{ commit = 'a' * 40; created = 0; draft = $true; downloads = 0 }
     function gh {
