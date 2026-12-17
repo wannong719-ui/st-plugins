@@ -94,7 +94,7 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ### 可配置插件接口 v2
 
-在 `dev.toml` 的插件条目设置 `configurable = true`。发布时在 插件清单 中将 `api_version` 设为 2。v1 保持原有调用方式，不显示设置入口。
+在 `dev.toml` 的插件条目设置 `configurable = true`。发布时在 [插件清单配置](release/Plugin.ps1) 中将 `api_version` 设为 2。v1 保持原有调用方式，不显示设置入口。
 
 参考翻译插件的 [settings.json](plugins/translate/settings.json)。ST 只在用户打开设置或首次使用时读取字段声明。每次操作都启动独立进程，标准输入和输出使用 UTF-8，密钥只通过标准输入传递。各项值都是字符串，含开关的 `"true"` 和 `"false"`。
 
@@ -126,55 +126,60 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ## 维护与发布
 
-签名打包和安装测试脚本位于[主项目的 plugin-kit](https://github.com/wannong719-ui/st/tree/main/plugin-kit)。下列 PowerShell 命令从本仓库根目录执行，假设 `st` 和 `st-plugins` 位于同一父目录。
+[Plugin tests](.github/workflows/plugins.yml) 在分支推送和 PR 上检查四个插件并测试发布脚本。[Plugin release](.github/workflows/release.yml) 在推送新插件标签时只构建对应插件。成功后会公开发布安装包，并向 `main` 提交签名目录。推送普通分支不发布插件。
+
+| 插件 | 首次标签 | 插件接口 | 最低 ST 版本 |
+| --- | --- | --- | --- |
+| 二维码识别 | `qrcode-v1.0.0` | v1 | 0.1.0 |
+| AI 翻译 | `translate-v0.1.0` | v2 | 0.3.0 |
+| 截图取词 | `textpick-v0.1.0` | v2 | 0.3.0 |
+| PaddleOCR | `paddleocr-v0.1.0` | v1 | 0.3.0 |
+
+### 一次性配置
+
+1. 在 GitHub 仓库规则中限制谁可以创建和移动发布标签，保护 `main` 和工作流文件。发布任务需要使用 `GITHUB_TOKEN` 创建 Release 和向 `main` 推送目录提交。若该分支只允许通过 PR 合并，需要为目录更新安排相应权限。
+2. 本仓库的 [publisher.blob](release/publisher.blob) 必须与 ST 的 `plugin-kit/publisher.blob` 完全一致。请使用原发布者的 Windows 账户及本机已有的 `%LOCALAPPDATA%\ST-Publisher\plugin-rsa.dpapi`。请勿将私钥提交到仓库、粘贴到命令行或与主程序签名密钥混用。
+3. 在本机安装 GitHub CLI 并登录有权限的账号。在仓库根目录使用 PowerShell 7.4 或更高版本运行以下命令。第一条只验证密钥，第二条将 PKCS#8 私钥经标准输入交给 GitHub CLI 加密，保存为 `wannong719-ui/st-plugins` 的 Actions Secret `ST_PLUGIN_SIGNING_KEY`。脚本不会覆盖已有 Secret。
+
+```powershell
+.\release\Set-PluginSecret.ps1
+.\release\Set-PluginSecret.ps1 -Upload
+```
+
+### 发布单个插件
+
+先把通过审核的源码及工作流推送到 `main`。首次发布前不要手工提交本地测试用的 `index.json` 和 `index.sig`。以下示例会公开发布 AI 翻译。
+
+```powershell
+git tag translate-v0.1.0
+git push origin refs/tags/translate-v0.1.0
+```
+
+每个插件单独递增三段版本号，逐个推送标签。安装包版本取自标签，开发配置和 Cargo 源文件不被改写。标签只接受上表中的插件名及无前导零的正式版本。新增插件时同步修改 [发布配置](release/Plugin.ps1)、工作流标签过滤器、测试矩阵和本地配置。
+
+1. **构建**。检查格式、运行 Clippy 和 Release 测试，使用锁定的依赖编译 Windows x64 EXE。编译任务无签名密钥。
+2. **签名**。在独立环境生成签名包，核对公钥、签名、EXE、包大小及版本，预检最新目录。只有安装包签名和目录签名步骤接收插件密钥。
+3. **发布**。创建草稿，下载并比对附件，确认标签仍指向构建提交后公开发布，再次回读校验。以 AI 翻译为例，附件名为 `translate-0.1.0.stplugin`。
+4. **更新目录**。重新下载已发布附件，校验哈希和签名，读取 `main` 最新目录并验签，合并对应条目后一起提交 `index.json` 和 `index.sig`。遇到其他提交会重新获取并合并，最多尝试五次，不强推。完成后在 ST 的「扩展管理」中刷新目录。下次开发前用 `git pull --ff-only` 同步目录提交。
+
+如果 Release 已发布但目录更新失败，修复权限或网络问题后，在 Actions 中选择 **Re-run failed jobs**。重复收录同一安装包不会产生新提交。脚本拒绝回退版本或替换同版本的不同内容。若发现草稿或公开附件与构建结果不同，请先核查，修复后使用新版本。不要移动已发布标签或手工格式化签名目录。
 
 ### 本地校验
 
-在 Windows 上使用 PowerShell 7.2 或更高版本运行以下命令。第一条验证本仓库的签名目录，第二条还会核对指定附件的名称、大小、SHA-256、清单签名和 EXE 摘要。校验过程无需私钥，也不会运行插件。
-
 ```powershell
+# 临时密钥和本地 Git 仓库，验证签名、并发更新、重复收录及篡改检测
+.\release\Test-Release.ps1
+
+# 用四个插件已有的 Release EXE 重跑同一组测试
+.\release\Test-Release.ps1 -UseBuilds
+
+# 首次发布并拉取目录后，验证目录及已下载的安装包
 .\Test-Catalog.ps1
-.\Test-Catalog.ps1 -PackagePath ..\st\plugin-kit\out\qrcode-1.0.0.stplugin
+.\Test-Catalog.ps1 -PackagePath .\out\translate-0.1.0.stplugin
 ```
 
-默认公钥取自 `..\st\plugin-kit\publisher.blob`。主项目在其他位置时，可用 `-PublicKey` 指定对应的公钥文件。单独克隆本仓库时，需另行取得主程序使用的可信公钥。
+### PaddleOCR 构建依赖
 
-### 1. 准备签名目录
+PaddleOCR 插件的 EXE 内置两份模型、识别字典和 ONNX Runtime。首次编译由 [build.rs](plugins/paddleocr/build.rs) 使用系统 curl 从 [RapidOCR v3.10.0](https://www.modelscope.cn/models/RapidAI/RapidOCR/files?Revision=v3.10.0) 获取移动版 ONNX 文件，校验 SHA-256 后缓存到 `plugins/paddleocr/target/paddle/`。也可提前放入校验值匹配的 `det.onnx` 和 `rec.onnx`。ort-sys 首次构建另需下载静态推理库。第三方许可见 [说明文件](plugins/paddleocr/THIRD-PARTY-NOTICES.txt) 或运行 `st-paddleocr.exe --licenses`。
 
-首次发布且尚无目录时，可直接打包。若已有发布记录，先同步本仓库的 `main` 分支，确保 `..\st\plugin-kit\out\` 中的 `index.json` 和 `index.sig` 与最新发布的目录一致。打包脚本会验证原目录签名，替换同一 ID 的条目并保留其他插件。
-
-### 2. 测试与打包
-
-维护者需要 Windows x64、PowerShell 7.2 或更高版本、ST 的 Rust 构建环境，以及与宿主内嵌公钥匹配的签名密钥。只签署经过审核的程序。私钥应离线备份，禁止提交到仓库或上传到 Release。
-
-以下命令测试插件安装、更新、回退和卸载流程，并打包二维码插件。若首次发布所需的文件已生成，直接使用同一批产物即可。
-
-```powershell
-..\st\plugin-kit\Test-Plugins.ps1
-..\st\plugin-kit\Build-Plugin.ps1 -Version 1.0.0
-```
-
-测试脚本生成的临时包仅供本地验证。正式产物位于 `..\st\plugin-kit\out\`。发布其他插件时，用实际 EXE 路径和插件信息替换以下示例参数。
-
-```powershell
-..\st\plugin-kit\Build-Plugin.ps1 -Id st.example -Name '图片分析' -Description '分析所选图片并返回文字' -Version 1.0.0 -Executable .\example.exe
-```
-
-### 3. 发布安装包，再更新目录
-
-ST 根据插件 ID 和版本号推导下载地址。以 `st.qrcode` 的 `1.0.0` 版本为例，去掉 ID 前缀 `st.` 后，发布信息如下。
-
-| 项目 | 示例 |
-| --- | --- |
-| Release 标签 | `qrcode-v1.0.0` |
-| Release 附件 | `qrcode-1.0.0.stplugin` |
-| 仓库根目录文件 | `.gitattributes`、`index.json`、`index.sig` |
-
-1. 确认公开仓库的 `main` 分支已有初始提交。首次提交可包含说明和校验脚本，等安装包可下载后再提交 `index.json` 和 `index.sig`。
-2. 将同一批产物中的三个目录文件复制到本仓库根目录，按上面的「本地校验」步骤检查待发布附件。使用打包脚本输出的标签创建 Release，上传原始安装包并发布。更新时递增三段式版本号，保留旧版本附件。
-3. 确认附件可下载后，将三个目录文件一起提交到 `main`。
-4. 在 ST 中刷新目录，确认显示的版本正确，下载安装并用已知图片验证结果。
-
-**请保留签名文件和目录的原始字节。** `index.json` 上限为 256 KiB。重新格式化、转换编码或改写换行都会导致验签失败。`.gitattributes` 用于防止 Git 自动转换换行。
-
-如果刚发布后刷新失败，GitHub 可能仍在缓存旧版本的目录或签名。ST 会保留上次验证成功的缓存。稍后重试，若仍失败，请核对两个文件是否来自同一批打包产物。
+运行使用 CPU，无需另放模型或 onnxruntime.dll。当前 Windows x64 构建依赖系统 DirectML、DXCore 和 Microsoft Visual C++ 2015–2022 x64 运行库。若系统缺少必需的 DLL，PaddleOCR 无法启动，ST 可按设置回退到系统识别。

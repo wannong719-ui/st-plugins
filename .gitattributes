@@ -1,3 +1,4 @@
 index.json -text
 index.sig binary
 *.stplugin binary
+release/publisher.blob binary
