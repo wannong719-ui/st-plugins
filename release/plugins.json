@@ -1,0 +1,38 @@
+{
+  "qrcode": {
+    "name": "二维码识别",
+    "description": "在本机读取截图中的二维码",
+    "api_version": 1,
+    "min_st_version": "0.5.0",
+    "category": "extension",
+    "icon": "qrcode",
+    "default_enabled": true
+  },
+  "translate": {
+    "name": "AI 翻译",
+    "description": "截图翻译、划词翻译和输入框原位替换",
+    "api_version": 2,
+    "min_st_version": "0.5.0",
+    "category": "extension",
+    "icon": "translate",
+    "default_enabled": true
+  },
+  "textpick": {
+    "name": "截图取词",
+    "description": "F6 在截图上拖选和复制文字，本机识别",
+    "api_version": 2,
+    "min_st_version": "0.5.0",
+    "category": "extension",
+    "icon": "textpick",
+    "default_enabled": true
+  },
+  "paddleocr": {
+    "name": "PaddleOCR",
+    "description": "离线识别中英文，为取词、图片翻译和 F7 提供文字",
+    "api_version": 1,
+    "min_st_version": "0.5.0",
+    "category": "ocr",
+    "icon": "ocr",
+    "default_enabled": true
+  }
+}

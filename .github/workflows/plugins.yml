@@ -30,18 +30,28 @@ jobs:
           Assert-PluginVersions $tags $existing
           "合并到 main 后打包：$($tags -join '、')" >> $env:GITHUB_STEP_SUMMARY
   release-tests:
+    outputs:
+      names: ${{ steps.registry.outputs.names }}
     if: github.event.action != 'edited'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Read plugin registry
+        id: registry
+        shell: pwsh
+        run: |
+          . ./release/Plugin.ps1
+          $names = @((Get-PluginDefinitions).psbase.Keys)
+          "names=$(ConvertTo-Json -InputObject $names -Compress)" >> $env:GITHUB_OUTPUT
       - run: ./release/Test-Release.ps1
   plugins:
+    needs: release-tests
     if: github.event.action != 'edited'
     strategy:
       matrix:
-        plugin: [qrcode, translate, textpick, paddleocr]
+        plugin: ${{ fromJSON(needs.release-tests.outputs.names) }}
     runs-on: windows-latest
     defaults:
       run:

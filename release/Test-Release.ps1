@@ -75,6 +75,24 @@ try {
     Assert-Rejected { Open-PluginKey "$PSScriptRoot/publisher.blob" } '不匹配'
     Set-TestKey
     $signing = Open-PluginKey $pub
+    # Upgrade a signed pre-metadata catalog and verify both generations independently.
+    $compat = Join-Path $root 'compat'
+    $legacy = Get-PluginRelease 'qrcode-v0.8.0'
+    foreach ($field in 'category','icon','default_enabled') { $legacy.Manifest.Remove($field) }
+    $legacy.Manifest.min_st_version = '0.1.0'
+    $legacyPath = New-PluginPackage $legacy "$env:SystemRoot/System32/whoami.exe" $compat $signing
+    $old = Read-PluginPackage (Get-PluginRelease $legacy.Tag) $legacyPath $pub
+    $raw = [Text.Encoding]::UTF8.GetBytes((@{schema_version=1;plugins=@($old)} | ConvertTo-Json -Depth 10 -Compress))
+    [IO.File]::WriteAllBytes("$compat/index.json", $raw)
+    [IO.File]::WriteAllBytes("$compat/index.sig", (Get-PluginSignature $signing $raw))
+    $modernPath = New-TestRelease 'qrcode-v0.9.0'
+    $modern = Read-PluginPackage (Get-PluginRelease 'qrcode-v0.9.0') $modernPath $pub
+    if (!(Merge-PluginCatalog $modern $compat $signing $pub)) { throw '未更新旧目录' }
+    $both = Get-Content -Raw "$compat/index.json" | ConvertFrom-Json
+    if ($both.plugins[0].sha256 -cne $old.sha256 -or $both.plugins_v2[0].sha256 -cne $modern.sha256) { throw '未保留旧版插件' }
+    foreach ($file in $legacyPath,$modernPath) {
+        & "$PSScriptRoot/../Test-Catalog.ps1" -Directory $compat -PublicKey $pub -PackagePath $file
+    }
     git init --bare --initial-branch=catalog $remote
     git init --initial-branch=catalog $checkout
     git -C $checkout remote add origin $remote
@@ -146,12 +164,14 @@ try {
     $before = git -C $checkout rev-parse HEAD
     Update-TestCatalog $tag $package
     if ($before -ne (git -C $checkout rev-parse HEAD)) { throw '重复发布产生了新提交' }
-    $catalog = (Get-Content -Raw "$checkout/index.json" | ConvertFrom-Json).plugins
+    $catalog = (Get-Content -Raw "$checkout/index.json" | ConvertFrom-Json).plugins_v2
     if ($catalog.Count -ne 4) { throw '合并后目录缺失插件' }
     foreach ($entry in $catalog) {
         $m = $entry.manifest
+        $category = if ($m.id -eq 'st.paddleocr') { 'ocr' } else { 'extension' }
+        if ($m.category -cne $category -or !$m.icon -or $m.default_enabled -isnot [bool]) { throw '签名元数据错误' }
         $api = if ($m.id -in 'st.translate','st.textpick') { 2 } else { 1 }
-        $min = if ($m.id -eq 'st.qrcode') { '0.1.0' } else { '0.3.0' }
+        $min = '0.5.0'
         if ($m.api_version -ne $api -or $m.min_st_version -ne $min) { throw '插件兼容性错误' }
     }
     $next = New-TestRelease 'textpick-v0.2.0'

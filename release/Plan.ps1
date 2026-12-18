@@ -22,7 +22,8 @@ function Get-PluginTags([string]$Title) {
         }
         $tag = $Matches[1]
         $rest = $rest.Substring($Matches[0].Length).TrimStart()
-        if (!$tags.Count -and $tag -notmatch '-v|^(qrcode|translate|textpick|paddleocr)-') { break }
+        if (!$tags.Count -and $tag -notmatch '-v' -and
+            !((Get-PluginDefinitions).psbase.Keys | Where-Object { $tag.StartsWith("$_-") })) { break }
         $release = Get-PluginRelease $tag
         if ($tags.ContainsKey($release.Slug)) { throw "插件重复：$($release.Slug)" }
         $tags[$release.Slug] = $tag
