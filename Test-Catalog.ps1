@@ -44,17 +44,25 @@ try {
         $catalog = Read-SignedJson $raw $sig 'index.json'
         if ($catalog.schema_version -ne 1) { throw '不支持的目录版本' }
         $releases = @{}
-        foreach ($item in $catalog.plugins) {
-            $id = $item.manifest.id
-            if ($id -cnotmatch '^st\.[a-z][a-z0-9-]{0,31}$' -or $releases.ContainsKey($id)) {
-                throw "插件 ID 无效或重复：$id"
+        foreach ($group in 'plugins','plugins_v2') {
+            if ($group -eq 'plugins_v2' -and $catalog.PSObject.Properties.Name -cnotcontains $group) { continue }
+            foreach ($item in $catalog.$group) {
+                $id = $item.manifest.id
+                $keyName = "$group/$id"
+                if ($id -cnotmatch '^st\.[a-z][a-z0-9-]{0,31}$' -or $releases.ContainsKey($keyName)) {
+                    throw "插件 ID 无效或重复：$id"
+                }
+                $fields = @($item.manifest.PSObject.Properties.Name | Where-Object { $_ -cin 'category','icon','default_enabled' })
+                if (($group -eq 'plugins' -and $fields.Count) -or ($group -eq 'plugins_v2' -and $fields.Count -ne 3)) {
+                    throw "插件清单与目录版本不匹配：$id"
+                }
+                if ($item.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $item.size -le 0 -or $item.size -gt 64MB) {
+                    throw "插件包摘要或大小无效：$id"
+                }
+                $releases[$keyName] = $item
             }
-            if ($item.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $item.size -le 0 -or $item.size -gt 64MB) {
-                throw "插件包摘要或大小无效：$id"
-            }
-            $releases[$id] = $item
         }
-        Write-Output "目录签名有效，共 $($releases.Count) 个插件。"
+        Write-Output "目录签名有效，共 $($releases.Count) 个版本。"
         if (!$PackagePath) { return }
     }
     $file = Get-Item -LiteralPath $PackagePath

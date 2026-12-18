@@ -2,27 +2,41 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function Get-PluginDefinitions {
+    $plugins = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot/plugins.json" | ConvertFrom-Json -AsHashtable
+    foreach ($slug in $plugins.psbase.Keys) {
+        $p = $plugins[$slug]
+        if ($slug -cnotmatch '\A[a-z][a-z0-9-]{0,31}\z' -or
+            $p.category -cnotin 'extension','ocr' -or
+            $p.icon -cnotin 'extension','ocr','translate','textpick','qrcode' -or
+            $p.default_enabled -isnot [bool] -or
+            $p.api_version -is [string] -or $p.api_version -notin 1,2 -or ($p.category -ceq 'ocr' -and $p.api_version -ne 1) -or
+            $p.min_st_version -cnotmatch '\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z' -or
+            $p.name -isnot [string] -or $p.description -isnot [string] -or
+            [string]::IsNullOrWhiteSpace($p.name) -or $p.name.Length -gt 24 -or $p.description.Length -gt 100 -or
+            ($p.name + $p.description) -match '\p{Cc}') { throw "插件配置无效：$slug" }
+    }
+    return $plugins
+}
+
 function Get-PluginRelease([string]$Tag) {
-    if ($Tag -cnotmatch '\A(qrcode|translate|textpick|paddleocr)-v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\z') {
+    if ($Tag -cnotmatch '\A([a-z][a-z0-9-]{0,31})-v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\z') {
         throw "插件标签无效：$Tag"
     }
     $slug = $Matches[1]
     $version = $Matches[2]
     $null = [version]$version
-    $plugins = @{
-        qrcode    = @('二维码识别', '在本机读取截图中的二维码', 1, '0.1.0')
-        translate = @('AI 翻译', '截图翻译、划词翻译和输入框原位替换', 2, '0.3.0')
-        textpick  = @('截图取词', 'F6 在截图上拖选和复制文字，本机识别', 2, '0.3.0')
-        paddleocr = @('PaddleOCR', '离线识别中英文，为取词、图片翻译和 F7 提供文字', 1, '0.3.0')
-    }
-    $name, $description, $api, $min = $plugins[$slug]
+    $plugins = Get-PluginDefinitions
+    if ($slug -cnotin $plugins.psbase.Keys) { throw "插件标签无效：$Tag" }
+    $p = $plugins[$slug]
     [pscustomobject]@{
         Slug = $slug
         Tag = $Tag
         File = "$slug-$version.stplugin"
         Manifest = [ordered]@{
-            id = "st.$slug"; name = $name; description = $description; version = $version
-            api_version = $api; min_st_version = $min
+            id = "st.$slug"; name = $p.name; description = $p.description; version = $version
+            api_version = $p.api_version; min_st_version = $p.min_st_version
+            category = $p.category; icon = $p.icon; default_enabled = $p.default_enabled
             platform = 'windows-x86_64'; action = 'image-to-text'
         }
     }
@@ -88,7 +102,11 @@ function New-PluginPackage($Release, [string]$Executable, [string]$Directory, $K
 
 function Read-PluginPackage($Release, [string]$Package, [string]$PublicKey) {
     $item = & "$PSScriptRoot/../Test-Catalog.ps1" -PackageOnly -PublicKey $PublicKey -PackagePath $Package
+    $legacy = !($item.manifest.PSObject.Properties.Name -ccontains 'category')
     foreach ($field in $Release.Manifest.Keys) {
+        if ($legacy -and $field -in 'category','icon','default_enabled') { continue }
+        # Signed packages from before ST 0.5.0 predate the new manifest version floor.
+        if ($legacy -and $field -eq 'min_st_version' -and [version]$item.manifest.min_st_version -lt [version]'0.5.0') { continue }
         if ($item.manifest.$field -cne $Release.Manifest[$field]) { throw "安装包与标签配置不符：$field" }
     }
     return $item
@@ -97,13 +115,16 @@ function Read-PluginPackage($Release, [string]$Package, [string]$PublicKey) {
 function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey) {
     $index = Join-Path $Directory 'index.json'
     $sig = Join-Path $Directory 'index.sig'
+    $legacy = @()
     $items = @()
     if ((Test-Path -LiteralPath $index) -or (Test-Path -LiteralPath $sig)) {
         $null = & "$PSScriptRoot/../Test-Catalog.ps1" -Directory $Directory -PublicKey $PublicKey
-        $items = @((Get-Content -Raw -Encoding utf8 -LiteralPath $index | ConvertFrom-Json).plugins)
+        $catalog = Get-Content -Raw -Encoding utf8 -LiteralPath $index | ConvertFrom-Json
+        $legacy = @($catalog.plugins)
+        if ($catalog.PSObject.Properties.Name -ccontains 'plugins_v2') { $items = @($catalog.plugins_v2) }
     }
     $id = $Item.manifest.id
-    foreach ($old in $items) {
+    foreach ($old in ($items + $legacy)) {
         if ($old.manifest.id -cne $id) { continue }
         if ([version]$old.manifest.version -gt [version]$Item.manifest.version) { throw "禁止回退 $id 的版本。" }
         if ($old.manifest.version -ceq $Item.manifest.version) {
@@ -111,8 +132,18 @@ function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey
             return $false
         }
     }
-    $items = @($items | Where-Object { $_.manifest.id -cne $id }) + @($Item)
-    $data = [ordered]@{schema_version=1; plugins=@($items | Sort-Object { $_.manifest.id })}
+    # Old ST clients reject unknown fields in any plugins[].manifest.
+    # Keep their last compatible packages unchanged, even after upgrading the same ID.
+    if ($Item.manifest.PSObject.Properties.Name -ccontains 'category') {
+        $items = @($items | Where-Object { $_.manifest.id -cne $id }) + @($Item)
+    } else {
+        $legacy = @($legacy | Where-Object { $_.manifest.id -cne $id }) + @($Item)
+    }
+    $data = [ordered]@{
+        schema_version = 1
+        plugins = @($legacy | Sort-Object { $_.manifest.id })
+        plugins_v2 = @($items | Sort-Object { $_.manifest.id })
+    }
     $json = [Text.Encoding]::UTF8.GetBytes(($data | ConvertTo-Json -Depth 10 -Compress))
     if ($json.Length -gt 256KB) { throw '插件目录超过 256 KiB。' }
     [IO.File]::WriteAllBytes($index, $json)

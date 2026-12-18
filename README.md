@@ -4,10 +4,14 @@
 
 ## 安装与使用
 
-以普通用户身份启动 ST，打开「设置 → 扩展管理」。管理员模式下无法运行外部插件。
+新版 ST 在「设置 → 扩展管理」显示普通插件，在「设置 → 文字识别」管理 OCR 引擎。管理员模式下，ST 使用同一账户的普通用户权限运行签名插件。
 
 - **ST v0.3.0 正式版**仍在读取旧目录。请在[插件发布页](https://github.com/wannong719-ui/st-plugins/releases)按插件名找到对应的 Release，展开 Assets 下载 `.stplugin`，然后在「扩展管理」逐个点击「导入插件」。安装包本身无需解压。
-- **支持新目录的客户端**可以点击「刷新目录」，找到插件后点击「下载安装」。ST 只在手动刷新时请求插件目录。
+- **支持分类的客户端**进入上述页面时自动刷新目录。点击下载图标并确认安装。ST 从本地签名安装包加载已安装插件，仓库不可用、目录缓存丢失或插件下架后，仍可在重启后使用。
+
+### ST v0.5.0 及以上版本
+
+可安装二维码识别 v1.0.1、截图取词 v0.1.1、AI 翻译 v0.1.1 和 PaddleOCR v0.1.1。四个版本均在签名安装包内声明分类、图标和默认启用状态。已安装旧包的用户可以直接使用，也可以在对应页面的「⋯」菜单中选择「下载更新」。
 
 ### 首批 Windows x64 安装包
 
@@ -26,11 +30,11 @@
 
 ## PaddleOCR
 
-[PaddleOCR](plugins/paddleocr)（`st.paddleocr`）是独立的离线识别引擎，使用 PP-OCRv5 Mobile 识别横排中英文。ST 在「设置 → 文字识别」统一选择引擎，截图取词、截图和图片翻译、F7 文字识别均使用这个设置。PaddleOCR 不占用截图工具栏位置，可从「扩展管理 → PaddleOCR → 设置」打开同一页面。
+[PaddleOCR](plugins/paddleocr)（`st.paddleocr`）是独立的离线识别引擎，使用 PP-OCRv5 Mobile 识别横排中英文。ST 在「设置 → 文字识别」统一选择引擎，截图取词、截图和图片翻译、F7 文字识别均使用这个设置。PaddleOCR 不占用单独的截图工具栏位置。在「文字识别」页面点击下载图标安装，通过「⋯」更新、回退或卸载。
 
-- 安装并启用后默认优先使用 PaddleOCR。插件未安装、已停用或以管理员身份启动时使用 Windows OCR。
+- 安装并启用后默认优先使用 PaddleOCR。卸载当前引擎或无法取得普通用户权限时使用 Windows OCR。
 - 默认开启「自动使用 Windows OCR」。PaddleOCR 运行失败或未找到文字时，ST 会调用原有系统识别路径，需要安装对应的 Windows OCR 语言包。已有识别结果时不会自动纠错。
-- 本机识别无需网络或 Python。引擎只接收图片，无法从调用参数获得翻译密钥。直接调用「从图片运行…」可单独测试 PaddleOCR。
+- 本机识别无需网络或 Python。引擎只接收图片，无法从调用参数获得翻译密钥。可使用 F7 测试当前引擎。
 
 ## 截图取词
 
@@ -79,9 +83,17 @@ ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件�
 
 启动后在「扩展管理」中选择「⋯ → 从图片运行…」，或按 Ctrl+Shift+F1 框选二维码后点击工具栏图标。调试信息写入标准错误流即可在启动终端查看。要在算法中长时间停留，可在 IDE 里调试 `reads_generated_qr` 单元测试。
 
-新增插件时，先自行编译 EXE，再在 [dev.toml](dev.toml) 添加一个 `[[plugins]]` 条目，指定唯一 ID、名称、描述、三段版本号和 EXE 相对路径，然后点击「重载配置」。路径以配置所在目录为基准，不能指向目录外。重载失败时保留上次成功载入的配置。修改 EXE 无需重载或递增版本号。
+新增插件时，在 `plugins/<slug>/` 创建项目，生成 `st-<slug>.exe`。在 [release/plugins.json](release/plugins.json) 按现有条目填写名称、描述、接口版本、最低 ST 版本、分类、图标和默认状态。调试时在 [dev.toml](dev.toml) 添加对应的 `[[plugins]]` 条目，指定相同信息、唯一 ID、三段版本号和 EXE 相对路径，然后运行 `.\Dev.ps1 -BuildOnly` 并点击「重载配置」。路径以配置所在目录为基准，不能指向目录外。重载失败时保留上次成功载入的配置。修改 EXE 无需重载或递增版本号。
 
 本地插件会以当前用户权限运行，**仅加载自己信任的程序**。只有 Debug 版 ST 显式指定 `--dev-plugins` 后才会读取这份配置。开发设置和历史记录使用独立的 `ST-Dev` 目录，签名目录、正式插件及其备份保持不变。
+
+### 插件分类和离线运行
+
+- `category` 为 `extension` 时进入扩展管理，支持下文的图片插件接口 v1 或可配置接口 v2。`ocr` 进入文字识别，需实现 v1 图片识别和 `--st-layout` 取词接口。
+- `icon` 从 `extension`、`ocr`、`qrcode`、`textpick`、`translate` 中选取。图标只影响显示，不授予快捷键或访问其他插件配置的权限。
+- `default_enabled` 是布尔值。首次安装和重装时应用，更新和回退保留用户选择。默认启用的 OCR 引擎在安装后自动选中。
+- 以上字段随 `manifest.json` 签名并保存在安装包内。签名目录的 `plugins` 保留旧客户端可用的版本，`plugins_v2` 存放新版清单。支持分类的 ST 从两组中选择每个 ID 的最高兼容版本。已安装插件以本地清单为准。
+- 使用现有接口添加插件无需修改 ST。新增宿主能力或交互协议时需要客户端支持。若 GitHub 标签规则按插件名限制创建权限，还需为新标签检查发布权限。
 
 ## 开发图片插件
 
@@ -105,7 +117,7 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ### 可配置插件接口 v2
 
-在 `dev.toml` 的插件条目设置 `configurable = true`。发布时在 [插件清单配置](release/Plugin.ps1) 中将 `api_version` 设为 2。v1 保持原有调用方式，不显示设置入口。
+在 `dev.toml` 的插件条目设置 `configurable = true`。发布时在 [插件清单配置](release/plugins.json) 中将 `api_version` 设为 2。v1 保持原有调用方式，不显示设置入口。
 
 参考翻译插件的 [settings.json](plugins/translate/settings.json)。ST 只在用户打开设置或首次使用时读取字段声明。每次操作都启动独立进程，标准输入和输出使用 UTF-8，密钥只通过标准输入传递。各项值都是字符串，含开关的 `"true"` 和 `"false"`。
 
@@ -137,7 +149,7 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ## 维护与发布
 
-[Plugin tests](.github/workflows/plugins.yml) 在源码分支推送和 PR 上检查四个插件及发布脚本。仓库所有者合并带插件版本标记的 PR 后，GitHub Actions 自动打包、发布并更新签名目录。
+[Plugin tests](.github/workflows/plugins.yml) 在源码分支推送和 PR 上检查已登记的插件及发布脚本。仓库所有者合并带插件版本标记的 PR 后，GitHub Actions 自动打包、发布并更新签名目录。
 
 | 插件 | 首次标签 | 插件接口 | 最低 ST 版本 |
 | --- | --- | --- | --- |
@@ -148,7 +160,7 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 
 ### 维护者配置
 
-- 保持 `main` 仅允许所有者写入。私有 GitHub App 只安装到本仓库，授予 Contents 读写权限，并在规则集中允许它创建四种插件标签、创建和更新 `catalog`。禁止应用修改或删除标签、删除目录分支或强制推送。默认的 `GITHUB_TOKEN` 只读。
+- 保持 `main` 仅允许所有者写入。私有 GitHub App 只安装到本仓库，授予 Contents 读写权限，并在规则集中允许它创建已登记插件的标签、创建和更新 `catalog`。禁止应用修改或删除标签、删除目录分支或强制推送。默认的 `GITHUB_TOKEN` 只读。
 - 将 GitHub 环境 `plugin-release` 限制为仅允许 **分支** `main`。在该环境配置 `ST_PLUGIN_SIGNING_KEY`。请勿在仓库级别另存一份。合并前审查工作流和签名脚本。
 - 在同一个环境保存变量 `ST_RELEASE_APP_ID` 和私钥 Secret `ST_RELEASE_APP_KEY`。发布任务按需申请仅本仓库有效的短期令牌。本仓库 `release/publisher.blob` 必须与 ST 的 `plugin-kit/publisher.blob` 一致。插件私钥与主程序私钥分开保管。
 - 仅在首次配置密钥或本机应急发布时，使用最初保存插件密钥的 Windows 账户、PowerShell 7.4 或更新版、Git、已登录所有者账号的 GitHub CLI 和本机的 `%LOCALAPPDATA%\ST-Publisher\plugin-rsa.dpapi`。
@@ -165,10 +177,10 @@ ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独
 | `[translate-v0.1.0] 增加翻译功能` | 打包翻译插件 |
 | `[translate-v0.2.0][textpick-v0.1.1] 改进联动` | 并行打包两个插件 |
 
-每个插件在同一标题里只能出现一次，版本独立递增，只接受无前导零的三段式版本号。新增插件时同步修改发布配置、标签保护规则、测试矩阵和本地配置。合并后不要改标题。流程仅接受与本次推送提交匹配、由所有者合并的 PR。直接推送没有对应 PR 时不会打包。
+每个插件在同一标题里只能出现一次，版本独立递增，只接受无前导零的三段式版本号。测试矩阵从发布配置自动生成。新增插件时同步更新本地调试配置，并核对标签保护规则。合并后不要改标题。流程仅接受与本次推送提交匹配、由所有者合并的 PR。直接推送没有对应 PR 时不会打包。
 
 1. [Plugin release](.github/workflows/release.yml) 编译、测试选中的插件。全部通过后，签名任务生成并校验 `.stplugin`，上传到本次运行的 `signed-plugins`。
-2. [Plugin publish](https://github.com/wannong719-ui/st-plugins/actions/workflows/publish.yml) 自动核对打包记录、合并提交、版本和安装包签名。预检目录后一次推送本批标签，逐个创建并回读校验 Release，最后签名并提交到 `catalog`。完成后在新版 ST 的「扩展管理」刷新目录。
+2. [Plugin publish](https://github.com/wannong719-ui/st-plugins/actions/workflows/publish.yml) 自动核对打包记录、合并提交、版本和安装包签名。预检目录后一次推送本批标签，逐个创建并回读校验 Release，最后签名并提交到 `catalog`。完成后重新进入新版 ST 的「扩展管理」或「文字识别」页面。
 
 ### 补发与恢复
 

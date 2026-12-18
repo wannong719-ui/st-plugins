@@ -10,7 +10,8 @@ $target = Join-Path $PSScriptRoot 'plugins\qrcode\target'
 $st = Join-Path $PSScriptRoot '..\st\Cargo.toml'
 $config = Join-Path $PSScriptRoot 'dev.toml'
 
-foreach ($plugin in 'translate', 'qrcode', 'textpick', 'paddleocr') {
+. "$PSScriptRoot/release/Plugin.ps1"
+foreach ($plugin in (Get-PluginDefinitions).psbase.Keys) {
     $project = Join-Path $PSScriptRoot "plugins\$plugin"
     cargo build --locked --manifest-path (Join-Path $project 'Cargo.toml') --target-dir (Join-Path $project 'target')
     if ($LASTEXITCODE) { throw "$plugin 插件构建失败" }
@@ -18,12 +19,11 @@ foreach ($plugin in 'translate', 'qrcode', 'textpick', 'paddleocr') {
 if ($BuildOnly) { return }
 
 if ($Test) {
-    cargo test --locked --manifest-path (Join-Path $PSScriptRoot 'plugins\paddleocr\Cargo.toml')
-    if ($LASTEXITCODE) { throw 'PaddleOCR 插件测试失败' }
-    cargo test --locked --manifest-path (Join-Path $PSScriptRoot 'plugins\textpick\Cargo.toml')
-    if ($LASTEXITCODE) { throw '截图取词插件测试失败' }
-    cargo test --locked --manifest-path (Join-Path $PSScriptRoot 'plugins\translate\Cargo.toml')
-    if ($LASTEXITCODE) { throw '翻译插件测试失败' }
+    foreach ($plugin in (Get-PluginDefinitions).psbase.Keys) {
+        if ($plugin -eq 'qrcode') { continue } # Generates the image fixture below.
+        cargo test --locked --manifest-path (Join-Path $PSScriptRoot "plugins\$plugin\Cargo.toml")
+        if ($LASTEXITCODE) { throw "$plugin 插件测试失败" }
+    }
     $oldImage = $env:ST_IMAGE_TRANSLATION_FIXTURE
     $image = Join-Path $target "ocr-$([guid]::NewGuid()).png"
     $oldFixture = $env:ST_QR_FIXTURE

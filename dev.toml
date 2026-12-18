@@ -1,30 +1,42 @@
 # Paths are relative to this file. Only list local builds you trust.
 [[plugins]]
 id = "st.qrcode"
+category = "extension"
+icon = "qrcode"
+default_enabled = true
 name = "二维码识别"
 description = "在本机读取截图中的二维码"
-version = "1.0.0"
+version = "1.0.1"
 executable = "plugins/qrcode/target/debug/st-qrcode.exe"
 
 [[plugins]]
 id = "st.translate"
+category = "extension"
+icon = "translate"
+default_enabled = true
 configurable = true
 name = "AI 翻译"
 description = "截图翻译、划词翻译和输入框原位替换"
-version = "0.1.0"
+version = "0.1.1"
 executable = "plugins/translate/target/debug/st-translate.exe"
 
 [[plugins]]
 id = "st.textpick"
+category = "extension"
+icon = "textpick"
+default_enabled = true
 configurable = true
 name = "截图取词"
 description = "F6 在截图上拖选和复制文字，本机识别"
-version = "0.1.0"
+version = "0.1.1"
 executable = "plugins/textpick/target/debug/st-textpick.exe"
 
 [[plugins]]
 id = "st.paddleocr"
+category = "ocr"
+icon = "ocr"
+default_enabled = true
 name = "PaddleOCR"
 description = "离线识别中英文，为取词、图片翻译和 F7 提供文字"
-version = "0.1.0"
+version = "0.1.1"
 executable = "plugins/paddleocr/target/debug/st-paddleocr.exe"
