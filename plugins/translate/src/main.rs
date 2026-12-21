@@ -39,7 +39,7 @@ fn invoke() -> Result<serde_json::Value> {
             let mut text = String::new();
             input.take(48 * 1024 + 1).read_to_string(&mut text)?;
             let config = selection_config(config, mode == "--st-input", &text)?;
-            return Ok(json!({"text":api::translate(&config, &text)?}));
+            return api::text_reply(&config, &text, mode == "--st-input");
         }
         Some("--st-run") | None => {}
         _ => return Err(error("不支持此操作")),
