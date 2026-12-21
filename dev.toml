@@ -17,7 +17,7 @@ default_enabled = true
 configurable = true
 name = "AI 翻译"
 description = "截图翻译、划词翻译和输入框原位替换"
-version = "0.1.1"
+version = "0.1.2"
 executable = "plugins/translate/target/debug/st-translate.exe"
 
 [[plugins]]
@@ -37,6 +37,6 @@ category = "ocr"
 icon = "ocr"
 default_enabled = true
 name = "PaddleOCR"
-description = "离线识别中英文，为取词、图片翻译和 F7 提供文字"
-version = "0.1.1"
+description = "离线识别横排中文和英文，无需安装系统语言包"
+version = "0.1.2"
 executable = "plugins/paddleocr/target/debug/st-paddleocr.exe"

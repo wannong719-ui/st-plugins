@@ -21,6 +21,8 @@ pub struct Config {
     #[serde(default)]
     pub source: String,
     #[serde(default)]
+    pub report_source: String,
+    #[serde(default)]
     pub show_original: String,
     #[serde(default)]
     pub prompt: String,

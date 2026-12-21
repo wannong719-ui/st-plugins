@@ -28,7 +28,7 @@
   },
   "paddleocr": {
     "name": "PaddleOCR",
-    "description": "离线识别中英文，为取词、图片翻译和 F7 提供文字",
+    "description": "离线识别横排中文和英文，无需安装系统语言包",
     "api_version": 1,
     "min_st_version": "0.5.0",
     "category": "ocr",
