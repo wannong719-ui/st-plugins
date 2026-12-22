@@ -35,9 +35,9 @@ fn session(model: &[u8]) -> Result<Session> {
         .commit_from_memory(model)?)
 }
 
-pub fn recognize(image: &DynamicImage) -> Result<Vec<Vec<Token>>> {
+pub fn recognize(image: DynamicImage) -> Result<Vec<Vec<Token>>> {
     let start = Instant::now();
-    let rgb = image.to_rgb8();
+    let rgb = image.into_rgb8();
     let mut boxes = detect(&rgb)?;
     if boxes.is_empty() {
         return Ok(vec![]);
@@ -103,6 +103,8 @@ fn detect(image: &RgbImage) -> Result<Vec<Region>> {
             input[2 * size + i] = (r as f32 / 255. - 0.406) / 0.225;
         }
     }
+    // Inference only needs the tensor. Release the resized pixels before loading the model.
+    drop(scaled);
     let mut det = session(DET)?;
     let x = Tensor::from_array(([1, 3, height, width], input))?;
     let result = det.run(ort::inputs![x])?;
@@ -199,6 +201,7 @@ fn recognize_line(
             input[c * size + i] = pixel[2 - c] as f32 / 127.5 - 1.;
         }
     }
+    drop(scaled);
     let x = Tensor::from_array(([1, 3, 48, width], input))?;
     let outputs = rec.run(ort::inputs![x])?;
     let (shape, probs) = outputs[0].try_extract_tensor::<f32>()?;
@@ -304,7 +307,7 @@ mod tests {
     #[test]
     fn embedded_models_run_without_sidecar_files() {
         let blank = DynamicImage::ImageRgb8(RgbImage::from_pixel(240, 64, image::Rgb([255; 3])));
-        assert!(recognize(&blank).unwrap().is_empty());
+        assert!(recognize(blank).unwrap().is_empty());
         let rec = session(REC).unwrap();
         let dictionary = rec
             .metadata()
