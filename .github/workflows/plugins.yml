@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           . ./release/Plugin.ps1
-          $names = @((Get-PluginDefinitions).psbase.Keys) + 'watermark'
+          $names = @((Get-PluginDefinitions).psbase.Keys)
           "names=$(ConvertTo-Json -InputObject $names -Compress)" >> $env:GITHUB_OUTPUT
       - run: ./release/Test-Release.ps1
       - run: ./examples/Test-Manifests.ps1

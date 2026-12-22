@@ -170,6 +170,16 @@ try {
         if ($m.id -in 'st.translate','st.textpick' -and !$m.settings.fields.Count) { throw '缺少设置字段' }
         if ($m.api_version -ne $api -or $m.min_st_version -ne $min) { throw '插件兼容性错误' }
     }
+    $oldHash = (Get-FileHash "$checkout/v3/index.json").Hash
+    $mark = New-TestRelease 'watermark-v0.1.0'
+    Update-TestCatalog 'watermark-v0.1.0' $mark
+    $full = (Get-Content -Raw "$checkout/v3.1/index.json" | ConvertFrom-Json).plugins
+    $watermark = $full.manifest | Where-Object id -eq 'st.watermark'
+    if ($full.Count -ne 5 -or (Get-FileHash "$checkout/v3/index.json").Hash -ne $oldHash -or
+        $watermark.output -cne 'image' -or $watermark.min_st_version -ne '0.6.1' -or
+        !(Test-Json -Json ($watermark | ConvertTo-Json -Depth 12 -Compress) -SchemaFile "$PSScriptRoot/../docs/v3/manifest.schema.json")) {
+        throw '水印目录兼容测试失败'
+    }
     $next = New-TestRelease 'textpick-v0.2.0'
     Update-TestCatalog 'textpick-v0.2.0' $next
     Assert-Rejected { Update-TestCatalog $tag $package } '禁止回退'

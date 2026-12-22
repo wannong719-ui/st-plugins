@@ -11,8 +11,7 @@ $st = Join-Path $PSScriptRoot '..\st\Cargo.toml'
 $config = Join-Path $PSScriptRoot 'dev.toml'
 
 . "$PSScriptRoot/release/Plugin.ps1"
-# Image results require the new host. Keep them out of the v0.6.0 release catalog.
-$plugins = @((Get-PluginDefinitions).psbase.Keys) + 'watermark'
+$plugins = @((Get-PluginDefinitions).psbase.Keys)
 foreach ($plugin in $plugins) {
     $project = Join-Path $PSScriptRoot "plugins\$plugin"
     cargo build --locked --manifest-path (Join-Path $project 'Cargo.toml') --target-dir (Join-Path $project 'target')

@@ -28,7 +28,9 @@ function Read-PluginEntry($Archive, [string]$Name, [int]$Limit) {
 function Assert-V3Manifest($Manifest) {
     if ($Manifest.api_version -isnot [long] -or $Manifest.api_version -ne 3 -or
         $Manifest.PSObject.Properties.Name -ccontains 'action' -or
-        $Manifest.mode -cne 'once' -or $Manifest.output -cne 'text' -or
+        $Manifest.mode -cne 'once' -or $Manifest.output -cnotin 'text','image' -or
+        ($Manifest.output -ceq 'image' -and ($Manifest.input -cne 'image' -or $Manifest.network -or
+         $Manifest.category -cne 'extension' -or [version]$Manifest.min_st_version -lt [version]'0.6.1')) -or
         $Manifest.input -cnotin 'image','text' -or $Manifest.network -isnot [bool] -or
         $Manifest.platform -cne 'windows-x86_64' -or $Manifest.executable_sha256 -cnotmatch '^[0-9a-f]{64}$') {
         throw '需要 API v3 插件清单'
