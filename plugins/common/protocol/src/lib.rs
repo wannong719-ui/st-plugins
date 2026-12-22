@@ -86,6 +86,10 @@ fn read_request(mut input: impl Read, expected: &[&str]) -> Result<(Request, Vec
             if request.bytes == 0
                 && request.mime.is_none()
                 && request.value.as_ref().is_some_and(|s| !s.contains('\0')) => {}
+        "layer" | "bgra"
+            if request.value.is_some()
+                && request.mime.is_none()
+                && (request.kind == "layer") == (request.bytes == 0) => {}
         "image" | "layout"
             if request.bytes > 0
                 && request.value.is_none()
@@ -115,7 +119,10 @@ fn send(mut out: impl Write, (mut header, body): Reply) -> Result<()> {
     }
     out.write_all(&(json.len() as u32).to_le_bytes())
         .and_then(|_| out.write_all(&json))
-        .and_then(|_| out.write_all(&body))
+        .and_then(|_| {
+            body.chunks(64 * 1024)
+                .try_for_each(|chunk| out.write_all(chunk))
+        })
         .and_then(|_| out.flush())
         .map_err(|_| "IO_ERROR")
 }
@@ -153,6 +160,48 @@ pub fn recognition(value: Value, layout: bool) -> Result<Reply> {
         Ok((json!({"type":"layout"}), body))
     } else {
         Ok((json!({"type":"text","value":value}), vec![]))
+    }
+}
+
+/// Opt-in local worker. Bound each transaction separately so one-shot requests
+/// retain their exact EOF and trailing-byte checks. No progress frames here.
+pub fn dispatch_reusable(
+    expected: &[&str],
+    process: impl Fn(Request, Vec<u8>) -> std::result::Result<Reply, (&'static str, String)>,
+) -> ExitCode {
+    if std::env::args_os()
+        .skip(1)
+        .ne([std::ffi::OsString::from("--st-stream-v3")])
+    {
+        return dispatch(expected, process);
+    }
+    let mut input = io::stdin().lock();
+    let mut out = io::stdout().lock();
+    loop {
+        let mut len = [0u8; 4];
+        if input.read_exact(&mut len).is_err() {
+            return ExitCode::SUCCESS;
+        }
+        let n = u32::from_le_bytes(len) as usize;
+        if !(5..=4 + HEADER_LIMIT + BODY_LIMIT).contains(&n) {
+            return ExitCode::FAILURE;
+        }
+        let mut frame = (&mut input).take(n as u64);
+        let Ok((req, body)) = read_request(&mut frame, expected) else {
+            return ExitCode::FAILURE;
+        };
+        if frame.limit() != 0 {
+            return ExitCode::FAILURE;
+        }
+        let reply = process(req, body).unwrap_or_else(|(code, message)| {
+            (
+                json!({"type":"error","code":code,"message":message,"retryable":false}),
+                vec![],
+            )
+        });
+        if send(&mut out, reply).is_err() {
+            return ExitCode::FAILURE;
+        }
     }
 }
 

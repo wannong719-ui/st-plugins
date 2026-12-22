@@ -34,5 +34,15 @@
     "category": "ocr",
     "icon": "ocr",
     "default_enabled": true
+  },
+  "watermark": {
+    "name": "水印",
+    "description": "添加明水印或嵌入隐藏图案，支持自动添加和离线提取",
+    "api_version": 3,
+    "min_st_version": "0.6.1",
+    "category": "extension",
+    "icon": "extension",
+    "default_enabled": true,
+    "output": "image"
   }
 }

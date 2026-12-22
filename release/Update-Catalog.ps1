@@ -32,16 +32,28 @@ try {
             git -C $Checkout add .gitattributes
         } else { throw 'catalog 分支已消失，请重新核对。' }
         $changed = $false
+        # v0.6.0 validates every manifest before checking min_st_version.
+        # Seed the complete catalog once from the verified text-only snapshot.
+        if (!(Test-Path "$Checkout/v3.1") -and (Test-Path "$Checkout/v3")) {
+            $null = & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3" -PublicKey $PublicKey
+            $null = New-Item -ItemType Directory "$Checkout/v3.1"
+            Copy-Item -LiteralPath "$Checkout/v3/index.json","$Checkout/v3/index.sig" -Destination "$Checkout/v3.1"
+            $changed = $true
+        }
         foreach ($item in $items) {
-            if (Merge-PluginCatalog $item $Checkout $key $PublicKey) { $changed = $true }
+            if (Merge-PluginCatalog $item $Checkout $key $PublicKey -Channel 'v3.1') { $changed = $true }
+            if ($item.manifest.output -ceq 'text' -and (Merge-PluginCatalog $item $Checkout $key $PublicKey)) {
+                $changed = $true
+            }
         }
         foreach ($file in $Package) {
-            & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3" -PublicKey $PublicKey -PackagePath $file
+            & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3.1" -PublicKey $PublicKey -PackagePath $file
         }
         # Public assets must be verified before any catalog entry becomes visible.
         if ($BeforePush) { & $BeforePush; $BeforePush = $null }
         if (!$changed) { Write-Host "$Tag 已收录。"; return }
-        git -C $Checkout add --sparse -- v3/index.json v3/index.sig
+        git -C $Checkout add --sparse -- v3.1/index.json v3.1/index.sig
+        if (Test-Path "$Checkout/v3/index.json") { git -C $Checkout add --sparse -- v3/index.json v3/index.sig }
         git -C $Checkout commit -m "chore(catalog): 更新 $($Tag -join '、')"
         $PSNativeCommandUseErrorActionPreference = $false
         try { git -C $Checkout push origin "HEAD:$ref" }

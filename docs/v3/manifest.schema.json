@@ -80,10 +80,15 @@
       "required": ["fields"],
       "properties": {
         "test": { "type": "boolean" },
+        "variation": { "$ref": "#/$defs/condition" },
+        "require_one": {
+          "type": "array", "minItems": 2, "maxItems": 10, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,48}$" }
+        },
         "fields": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 9,
+          "maxItems": 10,
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/field"
@@ -108,12 +113,27 @@
   },
   "allOf": [
     {
+      "if": { "required": ["settings"], "properties": { "settings": { "properties": { "fields": {
+        "contains": { "required": ["preview"], "properties": { "preview": { "const": true } } }
+      } } } } },
+      "then": { "properties": {
+        "mode": { "const": "once" }, "input": { "const": "image" }, "output": { "const": "image" },
+        "network": { "const": false }, "settings": { "properties": { "variation": false } }
+      } }
+    },
+    {
+      "if": { "required": ["settings"], "properties": { "settings": { "required": ["variation"] } } },
+      "then": { "properties": {
+        "mode": { "const": "once" }, "input": { "const": "image" }, "output": { "const": "image" }
+      } }
+    },
+    {
       "if": { "properties": { "id": { "not": { "pattern": "^st\\." } } } },
       "then": {
         "properties": {
           "category": false, "builtin_icon": false, "default_enabled": false,
           "settings": { "properties": {
-            "test": false,
+            "test": false, "variation": false,
             "fields": { "items": { "properties": { "fetch": false } } }
           } }
         }
@@ -210,12 +230,54 @@
     }
   ],
   "$defs": {
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "equals"],
+      "properties": {
+        "field": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,48}$" },
+        "equals": { "type": "string", "minLength": 1, "maxLength": 160 }
+      }
+    },
     "field": {
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "label", "kind"],
       "properties": {
         "fetch": { "type": "boolean" },
+        "preview": { "type": "boolean" },
+        "max_length": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "integer_range": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }
+        },
+        "show_when": { "$ref": "#/$defs/condition" },
+        "display": {
+          "oneOf": [
+            { "enum": ["menu", "buttons", "inline"] },
+            {
+              "type": "object", "required": ["colors"], "additionalProperties": false,
+              "properties": {
+                "colors": {
+                  "type": "array", "minItems": 2, "maxItems": 6,
+                  "items": { "type": "string", "pattern": "^[A-Fa-f0-9]{6}$" }
+                }
+              }
+            },
+            {
+              "type": "object", "required": ["dots"], "additionalProperties": false,
+              "properties": {
+                "dots": {
+                  "type": "array", "minItems": 2, "maxItems": 10,
+                  "items": {
+                    "type": "array", "minItems": 1, "maxItems": 15,
+                    "items": { "type": "integer", "minimum": 0, "maximum": 14 }
+                  }
+                }
+              }
+            }
+          ]
+        },
         "key": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_]{1,48}$"
@@ -272,13 +334,40 @@
             "required": ["kind"]
           },
           "then": {
-            "required": ["default", "choices"]
+            "required": ["default", "choices"],
+            "properties": { "display": { "not": { "const": "inline" } } }
           },
           "else": {
-            "not": {
-              "required": ["choices"]
+            "if": { "properties": { "kind": { "const": "text" } } },
+            "then": {
+              "properties": { "display": false },
+              "if": { "required": ["choices"] },
+              "then": { "properties": { "fetch": { "const": false } } }
+            },
+            "else": {
+              "properties": { "choices": false, "display": { "const": "inline" }, "show_when": false }
             }
           }
+        },
+        {
+          "if": { "required": ["preview"], "properties": { "preview": { "const": true } } },
+          "then": { "properties": { "kind": { "enum": ["text","choice","toggle"] }, "fetch": { "const": false } } }
+        },
+        {
+          "if": { "anyOf": [{ "required": ["max_length"] }, { "required": ["integer_range"] }] },
+          "then": { "properties": { "kind": { "const": "text" }, "fetch": { "const": false } } }
+        },
+        {
+          "if": { "required": ["display"], "properties": { "display": { "const": "inline" } } },
+          "then": { "properties": { "kind": { "const": "toggle" }, "label": { "maxLength": 7 }, "section": false } }
+        },
+        {
+          "if": { "required": ["show_when"] },
+          "then": { "properties": { "section": false } }
+        },
+        {
+          "if": { "required": ["display"], "properties": { "display": { "const": "buttons" } } },
+          "then": { "properties": { "choices": { "minItems": 2, "maxItems": 6, "items": { "maxLength": 10 } } } }
         },
         {
           "if": {

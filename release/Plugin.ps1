@@ -6,6 +6,8 @@ function Get-PluginDefinitions {
     $plugins = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot/plugins.json" | ConvertFrom-Json -AsHashtable
     foreach ($slug in $plugins.psbase.Keys) {
         $p = $plugins[$slug]
+        if ($p.Contains('output') -and ($p.output -cne 'image' -or $p.category -cne 'extension' -or
+            [version]$p.min_st_version -lt [version]'0.6.1')) { throw "图片插件配置无效：$slug" }
         if ($slug -cnotmatch '\A[a-z][a-z0-9-]{0,31}\z' -or
             $p.category -cnotin 'extension','ocr' -or
             $p.icon -cnotin 'extension','ocr','translate','textpick','qrcode' -or
@@ -39,14 +41,14 @@ function Get-PluginRelease([string]$Tag) {
             category = $p.category; builtin_icon = $p.icon; default_enabled = $p.default_enabled
             platform = 'windows-x86_64'; author = 'ST'; mode = 'once'
             input = $(if ($slug -ceq 'translate') { 'text' } else { 'image' })
-            output = 'text'; network = ($slug -ceq 'translate')
+            output = $(if ($p.Contains('output')) { $p.output } else { 'text' }); network = ($slug -ceq 'translate')
             entrypoints = @(if ($slug -ceq 'translate') { 'text-result' } else { 'screenshot' })
         }
     }
     $schema = "$PSScriptRoot/../plugins/$slug/settings.json"
     if (Test-Path -LiteralPath $schema) {
         $release.Manifest.settings = Get-Content -Raw -Encoding utf8 -LiteralPath $schema | ConvertFrom-Json
-    } elseif ($slug -cin 'translate','textpick') { throw "缺少插件设置：$slug" }
+    } elseif ($slug -cin 'translate','textpick','watermark') { throw "缺少插件设置：$slug" }
     return $release
 }
 
@@ -122,9 +124,10 @@ function Read-PluginPackage($Release, [string]$Package, [string]$PublicKey) {
     return $item
 }
 
-function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey) {
+function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey, [ValidateSet('v3','v3.1')]$Channel = 'v3') {
     if ($Item.manifest.api_version -ne 3) { throw '仅接受 API v3' }
-    $Directory = Join-Path $Directory 'v3'
+    if ($Channel -eq 'v3' -and $Item.manifest.output -cne 'text') { throw '旧目录不能包含图片插件' }
+    $Directory = Join-Path $Directory $Channel
     $null = [IO.Directory]::CreateDirectory($Directory)
     $index = Join-Path $Directory 'index.json'
     $sig = Join-Path $Directory 'index.sig'

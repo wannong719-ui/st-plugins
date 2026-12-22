@@ -44,3 +44,16 @@ name = "PaddleOCR"
 description = "离线识别横排中文和英文，无需安装系统语言包"
 version = "0.2.0"
 executable = "plugins/paddleocr/target/debug/st-paddleocr.exe"
+
+[[plugins]]
+api_version = 3
+id = "st.watermark"
+category = "extension"
+icon = "extension"
+output = "image"
+default_enabled = true
+settings = "plugins/watermark/settings.json"
+name = "水印"
+description = "添加文字水印、嵌入或提取隐藏水印，支持截图时自动添加"
+version = "0.1.0"
+executable = "plugins/watermark/target/debug/st-watermark.exe"
