@@ -58,6 +58,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /release/
+            /plugins/*/settings.json
             /Test-Catalog.ps1
             /.gitattributes
       - name: Get a repository token

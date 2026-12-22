@@ -25,6 +25,16 @@ function Read-PluginEntry($Archive, [string]$Name, [int]$Limit) {
     }
 }
 
+function Assert-V3Manifest($Manifest) {
+    if ($Manifest.api_version -isnot [long] -or $Manifest.api_version -ne 3 -or
+        $Manifest.PSObject.Properties.Name -ccontains 'action' -or
+        $Manifest.mode -cne 'once' -or $Manifest.output -cne 'text' -or
+        $Manifest.input -cnotin 'image','text' -or $Manifest.network -isnot [bool] -or
+        $Manifest.platform -cne 'windows-x86_64' -or $Manifest.executable_sha256 -cnotmatch '^[0-9a-f]{64}$') {
+        throw '需要 API v3 插件清单'
+    }
+}
+
 function Read-SignedJson([byte[]]$Data, [byte[]]$Signature, [string]$Name) {
     if (!$rsa.VerifyData($Data, $Signature, 'SHA256', [RSASignaturePadding]::Pkcs1)) {
         throw "$Name 签名无效"
@@ -42,25 +52,19 @@ try {
         $sig = [IO.File]::ReadAllBytes("$Directory\index.sig")
         if ($raw.Length -gt 256KB) { throw '插件目录超过 256 KiB' }
         $catalog = Read-SignedJson $raw $sig 'index.json'
-        if ($catalog.schema_version -ne 1) { throw '不支持的目录版本' }
+        if ($catalog.schema_version -isnot [long] -or $catalog.schema_version -ne 3 -or
+            @($catalog.PSObject.Properties.Name).Count -ne 2 -or $catalog.plugins -isnot [array]) { throw '不支持的目录版本' }
         $releases = @{}
-        foreach ($group in 'plugins','plugins_v2') {
-            if ($group -eq 'plugins_v2' -and $catalog.PSObject.Properties.Name -cnotcontains $group) { continue }
-            foreach ($item in $catalog.$group) {
-                $id = $item.manifest.id
-                $keyName = "$group/$id"
-                if ($id -cnotmatch '^st\.[a-z][a-z0-9-]{0,31}$' -or $releases.ContainsKey($keyName)) {
-                    throw "插件 ID 无效或重复：$id"
-                }
-                $fields = @($item.manifest.PSObject.Properties.Name | Where-Object { $_ -cin 'category','icon','default_enabled' })
-                if (($group -eq 'plugins' -and $fields.Count) -or ($group -eq 'plugins_v2' -and $fields.Count -ne 3)) {
-                    throw "插件清单与目录版本不匹配：$id"
-                }
-                if ($item.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $item.size -le 0 -or $item.size -gt 64MB) {
-                    throw "插件包摘要或大小无效：$id"
-                }
-                $releases[$keyName] = $item
+        foreach ($item in $catalog.plugins) {
+            Assert-V3Manifest $item.manifest
+            $id = $item.manifest.id
+            if ($id -cnotmatch '^st\.[a-z][a-z0-9-]{0,31}$' -or $releases.ContainsKey($id)) {
+                throw "插件 ID 无效或重复：$id"
             }
+            if ($item.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $item.size -le 0 -or $item.size -gt 64MB) {
+                throw "插件包摘要或大小无效：$id"
+            }
+            $releases[$id] = $item
         }
         Write-Output "目录签名有效，共 $($releases.Count) 个版本。"
         if (!$PackagePath) { return }
@@ -79,13 +83,14 @@ try {
         $data = Read-PluginEntry $zip 'manifest.json' 8KB
         $signature = Read-PluginEntry $zip 'signature.sig' 384
         $manifest = Read-SignedJson $data $signature 'manifest.json'
+        Assert-V3Manifest $manifest
         if ($manifest.id -cnotmatch '^st\.[a-z][a-z0-9-]{0,31}$') { throw '插件 ID 无效' }
         $name = $manifest.id.Substring(3)
         $tag = "$name-v$($manifest.version)"
         if ($file.Name -cne "$name-$($manifest.version).stplugin") { throw '附件名称与 ST 下载路径不匹配' }
         if (!$PackageOnly) {
-            foreach ($field in $expected.PSObject.Properties) {
-                if ($manifest.($field.Name) -cne $field.Value) { throw "清单与目录不一致：$($field.Name)" }
+            if (($manifest | ConvertTo-Json -Depth 10 -Compress) -cne ($expected | ConvertTo-Json -Depth 10 -Compress)) {
+                throw '清单与目录不一致'
             }
         }
         $exe = Read-PluginEntry $zip 'plugin.exe' 64MB

@@ -1,32 +1,12 @@
 # ST 插件
 
-本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`catalog` 分支根目录保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
+本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`catalog` 分支的 `v3/` 保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
+
+> 二维码识别 v2.0.0、截图取词 v0.2.0、AI 翻译 v0.2.0 和 PaddleOCR v0.2.0 使用 [API v3](docs/v3/README.md)，要求 **ST v0.6.0 或更高版本**。v0.5.5 及更早版本继续使用原有插件。详见[迁移说明](docs/v3/migration.md)。
 
 ## 安装与使用
 
-新版 ST 在「设置 → 扩展管理」显示普通插件，在「设置 → 图文识别」管理 OCR 引擎。管理员模式下，ST 使用同一账户的普通用户权限运行签名插件。
-
-- **ST v0.3.0 正式版**仍在读取旧目录。请在[插件发布页](https://github.com/wannong719-ui/st-plugins/releases)按插件名找到对应的 Release，展开 Assets 下载 `.stplugin`，然后在「扩展管理」逐个点击「导入插件」。安装包本身无需解压。
-- **支持分类的客户端**进入上述页面时自动刷新目录。点击下载图标并确认安装。ST 从本地签名安装包加载已安装插件，仓库不可用、目录缓存丢失或插件下架后，仍可在重启后使用。
-
-### ST v0.5.0 及以上版本
-
-可安装二维码识别 v1.0.1、截图取词 v0.1.1、AI 翻译 v0.1.1 和 PaddleOCR v0.1.1。四个版本均在签名安装包内声明分类、图标和默认启用状态。已安装旧包的用户可以直接使用，也可以在对应页面的「⋯」菜单中选择「下载更新」。
-
-### 首批 Windows x64 安装包
-
-| 功能 | 版本与文件名 | 使用说明 |
-| --- | --- | --- |
-| 二维码识别 | `qrcode-1.0.0.stplugin` | 在本机读取选区中的二维码 |
-| 截图取词 | `textpick-0.1.0.stplugin` | 截图时按 F6 选取文字，可用 Windows OCR |
-| AI 翻译 | `translate-0.1.0.stplugin` | 在插件设置中配置翻译服务 |
-| PaddleOCR | `paddleocr-0.1.0.stplugin` | 内含识别模型，可为取词和翻译提供离线文字识别 |
-
-四个安装包均兼容 ST v0.3.0，可按需安装。安装并启用插件后即可使用。若要离线识别并选取文字，建议同时安装 PaddleOCR 和截图取词。AI 翻译仍需访问你配置的翻译服务。
-
-以二维码识别插件（`st.qrcode`）为例，安装并启用后，按 `F1` 框选二维码，点击截图工具栏中的二维码图标。若已取消固定，可从「更多扩展」中找到它。也可以在扩展管理的「⋯」菜单中选择「从图片运行…」。
-
-插件会收到选区或所选图片，并以当前用户权限运行。签名用于验证来源和文件完整性，插件仍可访问当前用户有权访问的文件和网络。
+进入「扩展管理」或「图文识别」时，ST 会刷新签名目录。安装后即使 GitHub 不可用或目录缓存损坏，仍可从本地加载已签名的 v3 包。旧包在新版 ST 中需要重新下载，原设置、排序及引擎偏好保留。管理员模式下，签名插件由同一账户的普通权限进程运行。
 
 ## PaddleOCR
 
@@ -51,7 +31,7 @@
 
 PaddleOCR 在原图上按字间空隙调整中文边界。取词和截图翻译的 Windows OCR 路径共用 [OCR 预处理](plugins/common/ocr.rs)。英文词内优先根据字母间隙定位，无法区分时按词宽估算。小字密集时建议先框选目标区域再识别。
 
-在扩展管理中选择「⋯ → 从图片运行…」会显示整张图片的识别文本。截图内调用使用 `--st-layout`，从标准输入读取 PNG。引擎返回 `{"lines":[[[10,20,80,42,false,"Hello"]]]}`。每行按阅读顺序排列，每个词依次给出左、上、右、下像素边界、是否前置空格和文字。坐标以原图左上角为原点，右、下边界不含，返回上限 2 MiB。
+在扩展管理中选择「⋯ → 从图片运行…」会显示整张图片的识别文本。截图取词使用 v3 `layout` 消息接收 PNG，响应正文包含词框。引擎返回 `{"lines":[[[10,20,80,42,false,"Hello"]]]}`。每行按阅读顺序排列，每个词依次给出左、上、右、下像素边界、是否前置空格和文字。坐标以原图左上角为原点，右、下边界不含，返回上限 2 MiB。
 
 ## AI 翻译
 
@@ -61,14 +41,14 @@ PaddleOCR 在原图上按字间空隙调整中文边界。取词和截图翻译�
 
 1. 本地调试时先运行 `.\Dev.ps1`。打开「设置 → 扩展管理 → AI 翻译 → 设置」。从截图工具栏首次使用时也可点击「去配置」，保存后点击「重新翻译」继续使用原图。
 2. 填写 API 地址和 API Key。根地址会追加 `/v1/chat/completions`，带路径的地址会追加 `/chat/completions`，也可直接填完整接口地址。远程地址必须使用 HTTPS。HTTP 仅限 `127.0.0.1` 和 `localhost`。免密服务可留空密钥。修改已保存的地址时，请重新输入或清空旧密钥。
-3. 点击「获取模型」从服务的 `/models` 接口选择模型，或手动填入支持非流式 Chat Completions 的模型名。可选源语言和目标语言，默认自动检测并译成简体中文。支持自定义提示词。新版 ST 默认左右对照显示原文和译文，「旧版截图显示原文」只影响旧版单栏展示。
+3. 点击「获取模型」从服务的 `/models` 接口选择模型，或手动填入支持非流式 Chat Completions 的模型名。可选源语言和目标语言，默认自动检测并译成简体中文。支持自定义提示词。ST 默认左右对照显示原文和译文。
 4. 「测试连接」会使用当前表单向所选模型发送示例文字 `Hello` 和翻译提示词，服务商可能计费。测试不会上传图片，也不会保存修改。点击「保存」后，下次调用即生效。
 5. 选择「⋯ → 从图片运行…」，或在 ST Dev 中按 **Ctrl+Shift+F1** 框选文字，再点工具栏上的翻译图标。译文可复制或保存。未识别到文字时不会调用模型。每次插件调用限时 20 秒。翻译失败不会触发重复识别或重新发送。
 6. 在其他应用选中文字并按 **Ctrl+Alt+T**。可在「设置 → 快捷键」修改或清除该绑定。只读文字沿用截图目标语言，输入框自动检测源语言，默认译成英语。关闭「自动替换选区」可仅预览译文。
 
 ST 通过 Windows UI Automation 读取单个选区，无需剪贴板。密码框、空选区不会请求模型。翻译时切换窗口、变更选区或无法确认可写时只显示译文。原生编辑框支持直接替换，其他可编辑控件使用 Unicode 输入，含控制字符或超过 4096 字节的译文仅预览。自绘控件可能不提供文本选区或不接受 Unicode 输入，可改用截图翻译。
 
-ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件调试分别保存，切换渠道后需单独配置。不要把密钥写入源码或 `dev.toml`。旧版 [Configure-Translate.ps1](Configure-Translate.ps1) 只供无参数直接运行 EXE 时使用，ST 不会自动导入旧版共享配置。
+ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件调试分别保存，切换渠道后需单独配置。不要把密钥写入源码或 `dev.toml`。
 
 ## 本地调试
 
@@ -89,74 +69,15 @@ ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件�
 
 ### 插件分类和离线运行
 
-- `category` 为 `extension` 时进入扩展管理，支持下文的图片插件接口 v1 或可配置接口 v2。`ocr` 进入文字识别，需实现 v1 图片识别和 `--st-layout` 取词接口。
-- `icon` 从 `extension`、`ocr`、`qrcode`、`textpick`、`translate` 中选取。图标只影响显示，不授予快捷键或访问其他插件配置的权限。
-- `default_enabled` 是布尔值。首次安装和重装时应用，更新和回退保留用户选择。默认启用的 OCR 引擎在安装后自动选中。
-- 以上字段随 `manifest.json` 签名并保存在安装包内。签名目录的 `plugins` 保留旧客户端可用的版本，`plugins_v2` 存放新版清单。支持分类的 ST 从两组中选择每个 ID 的最高兼容版本。已安装插件以本地清单为准。
-- 使用现有接口添加插件无需修改 ST。新增宿主能力或交互协议时需要客户端支持。若 GitHub 标签规则按插件名限制创建权限，还需为新标签检查发布权限。
-
-## 开发图片插件
-
-ST 插件接口 v1 支持 `image-to-text`。每次调用时，ST 启动一个独立进程，发送一张图片并读取文本结果。可参考[二维码识别源码](plugins/qrcode/src/main.rs)。
-
-| 项目 | 要求 |
-| --- | --- |
-| 运行环境 | Windows x64，自包含的单个 EXE |
-| 插件 ID | 以 `st.` 开头，后缀为 1 至 32 个小写字母、数字或连字符，首字符为字母 |
-| 标准输入 | 一张 PNG 图片的原始字节，读到 EOF 为止 |
-| 标准输出 | 单个 UTF-8 JSON 对象，最多 64 KiB，不混入日志 |
-| 结束条件 | 20 秒内完成，成功时退出码为 0 |
-
-识别成功时，标准输出示例如下。
-
-```json
-{"text":"https://example.com"}
-```
-
-没有识别结果时返回 `{"text":""}`。执行失败时返回非零退出码，可向标准输出写入 `{"error":"请检查翻译配置"}`。错误提示限 100 个字符，不能含控制字符、密钥或用户原文。
-
-### 可配置插件接口 v2
-
-在 `dev.toml` 的插件条目设置 `configurable = true`。发布时在 [插件清单配置](release/plugins.json) 中将 `api_version` 设为 2。v1 保持原有调用方式，不显示设置入口。
-
-参考翻译插件的 [settings.json](plugins/translate/settings.json)。ST 只在用户打开设置或首次使用时读取字段声明。每次操作都启动独立进程，标准输入和输出使用 UTF-8，密钥只通过标准输入传递。各项值都是字符串，含开关的 `"true"` 和 `"false"`。
-
-| 参数 | 标准输入 | 成功响应 |
-| --- | --- | --- |
-| `--st-schema` | 空 | 配置声明 JSON，包含 `fields`，可选 `test` 和 `note` |
-| `--st-options=<字段键>` | 未保存的配置 JSON | `{"options":["a","b"]}` |
-| `--st-test` | 未保存的配置 JSON | `{"ok":true}` |
-| `--st-run` | 一行紧凑配置 JSON、一个 LF，接 PNG 原始字节 | `{"text":"译文"}` |
-
-以下两项为 `st.translate` 的附加入口。标准输入为一行紧凑配置 JSON、一个 LF 和最多 48 KiB 的 UTF-8 原文。默认返回 `{"text":"译文"}`，不拼接原文。
-
-- `--st-text` 使用截图和只读目标语言。对照翻译在自动检测时可临时传入 `"report_source":"true"`，插件在同一次模型请求中获取原文语种，返回示例为 `{"text":"你好","detected_source":"英语"}`。不支持的语种、混合语言或纯文本回复会省略 `detected_source`。此字段不写入译文。
-- `--st-input` 使用 `input_target`，旧配置默认英语。是否自动替换由 ST 根据 `auto_replace` 和选区状态判断。
-
-声明支持 1 至 9 个字段，最多分为两组。字段需提供唯一的 `key`、`label` 和 `kind`。类型有 `text`、`url`、`secret`、`choice`、`toggle`。可用 `section` 开始分组，`required` 标明必填，`hint` 提供示例。`choice` 需提供 `choices` 和有效的 `default`，开关需指定默认值。动态选项用 `text` 加 `fetch: true`，支持手动输入。配置 JSON 上限 32 KiB。插件不得把密钥、原文或原始接口响应写入错误消息或日志。
-
-### 安装包格式
-
-`.stplugin` 是 ZIP 文件，根目录只能包含以下三个文件。
-
-| 文件 | 内容 |
-| --- | --- |
-| `manifest.json` | 插件信息、版本、最低 ST 版本、平台、接口版本、动作和 EXE 的 SHA-256 |
-| `signature.sig` | 对清单原始字节生成的 RSA-3072 签名，使用 PKCS#1 v1.5 和 SHA-256 |
-| `plugin.exe` | 插件可执行文件 |
-
-安装包和 EXE 各自不得超过 64 MiB，清单不得超过 8 KiB。ST 在安装和每次运行时校验 EXE。
+- `dev.toml` 必填 `api_version = 3`。需要设置页时指定相对路径，例如 `settings = "plugins/translate/settings.json"`。发布工具把设置声明写入签名清单，打开设置不运行插件。
+- `category` 为 `extension` 时进入扩展管理，`ocr` 进入图文识别。`icon` 在签名清单中对应 `builtin_icon`。`default_enabled` 仅应用于新安装。
+- 官方包使用 `st.*`，目录文件为 `v3/index.json` 和 `v3/index.sig`。每个 ID 仅出现一次。独立开发示例、配置和消息格式见 [API v3 开发指南](docs/v3/README.md)。
 
 ## 维护与发布
 
 [Plugin tests](.github/workflows/plugins.yml) 在源码分支推送和 PR 上检查已登记的插件及发布脚本。仓库所有者合并带插件版本标记的 PR 后，GitHub Actions 自动打包、发布并更新签名目录。
 
-| 插件 | 首次标签 | 插件接口 | 最低 ST 版本 |
-| --- | --- | --- | --- |
-| 二维码识别 | `qrcode-v1.0.0` | v1 | 0.1.0 |
-| AI 翻译 | `translate-v0.1.0` | v2 | 0.3.0 |
-| 截图取词 | `textpick-v0.1.0` | v2 | 0.3.0 |
-| PaddleOCR | `paddleocr-v0.1.0` | v1 | 0.3.0 |
+首次切换须为四个插件分别选择高于已发布版本的新版本号，并将最低主程序版本更新为首次支持 v3 的正式版。禁止复用旧标签或替换旧附件。
 
 ### 维护者配置
 
@@ -202,8 +123,8 @@ $runId = Read-Host '输入 Plugin release 运行编号'
 .\release\Test-Release.ps1 -UseBuilds
 
 # 已发布后，指定 catalog 分支的独立检出目录
-.\Test-Catalog.ps1 -Directory ..\st-plugins-catalog
-.\Test-Catalog.ps1 -Directory ..\st-plugins-catalog -PackagePath .\out\translate-0.1.0.stplugin
+.\Test-Catalog.ps1 -Directory ..\st-plugins-catalog\v3
+.\Test-Catalog.ps1 -Directory ..\st-plugins-catalog\v3 -PackagePath .\out\translate-0.1.0.stplugin
 ```
 
 ### PaddleOCR 构建依赖

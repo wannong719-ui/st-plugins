@@ -4,6 +4,8 @@
 /out/
 /target/
 /plugins/*/target/
+/examples/target/
+/plugins/common/protocol/target/
 
 # Signing material
 *.dpapi

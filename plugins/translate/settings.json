@@ -7,7 +7,6 @@
     { "key": "model", "label": "模型", "kind": "text", "required": true, "fetch": true, "hint": "输入模型名或从服务获取" },
     { "key": "source", "label": "源语言", "section": "翻译设置", "kind": "choice", "default": "自动检测", "choices": ["自动检测", "简体中文", "繁体中文", "英语", "日语", "韩语", "法语", "德语", "西班牙语", "俄语", "葡萄牙语", "意大利语", "越南语", "泰语"] },
     { "key": "target", "label": "截图和只读目标", "kind": "choice", "default": "简体中文", "choices": ["简体中文", "繁体中文", "英语", "日语", "韩语", "法语", "德语", "西班牙语", "俄语", "葡萄牙语", "意大利语", "越南语", "泰语"] },
-    { "key": "show_original", "label": "旧版截图显示原文", "kind": "toggle", "default": "false" },
     { "key": "input_target", "label": "输入目标语言", "kind": "choice", "default": "英语", "choices": ["简体中文", "繁体中文", "英语", "日语", "韩语", "法语", "德语", "西班牙语", "俄语", "葡萄牙语", "意大利语", "越南语", "泰语"] },
     { "key": "auto_replace", "label": "自动替换选区", "kind": "toggle", "default": "true" },
     { "key": "prompt", "label": "自定义提示词", "kind": "text", "hint": "可选，例如保留专业术语和代码格式" }
