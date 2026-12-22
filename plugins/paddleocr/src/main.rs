@@ -36,7 +36,7 @@ fn run() -> Result<Vec<u8>, &'static str> {
     }
     let image = png::decode(bytes).map_err(|_| "PNG 图片无效")?;
     let rows =
-        paddle::recognize(&image).map_err(|_| "PaddleOCR 识别失败，请缩小选区或开启系统回退")?;
+        paddle::recognize(image).map_err(|_| "PaddleOCR 识别失败，请缩小选区或开启系统回退")?;
     let result = if layout {
         json!({"lines": rows})
     } else {
