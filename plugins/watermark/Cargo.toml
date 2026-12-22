@@ -1,0 +1,20 @@
+[package]
+name = "st-watermark"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+st-plugin-protocol = { path = "../common/protocol" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1"
+crc32fast = "1"
+miniz_oxide = "0.8"
+windows-sys = { version = "0.61", features = ["Win32_Graphics_GdiPlus"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+# Keep PNG encoding and blending interactive on large captures in ST Dev.
+[profile.dev]
+opt-level = 2

@@ -16,6 +16,7 @@
     "fields": [
       {
         "key": "axis",
+        "preview": true,
         "label": "翻转方向",
         "kind": "choice",
         "choices": ["水平", "垂直"],

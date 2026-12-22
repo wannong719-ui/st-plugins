@@ -16,11 +16,64 @@ function Test-ExampleManifest([string]$Json) {
         return $false
     }
     $keys = [System.Collections.Generic.HashSet[string]]::new()
+    $parents = [Collections.Generic.Dictionary[string,object]]::new()
+    $toggles = [Collections.Generic.HashSet[string]]::new()
+    $rows = $fields.Count
+    $inline = 0
+    $previousInline = $false
     foreach ($field in $fields) {
         if (!$keys.Add($field.key)) { return $false }
-        if ($field.kind -ceq 'choice' -and $field.default -cnotin $field.choices) { return $false }
+        if ($field.display -ceq 'inline') {
+            if ($inline -ge 3 -or ($inline -and !$previousInline)) { return $false }
+            if ($inline) { $rows-- }
+            $inline++
+        }
+        $previousInline = $field.display -ceq 'inline'
+        if ($field.show_when) {
+            $rule = $field.show_when
+            if (!$parents.ContainsKey($rule.field) -or $rule.equals -cnotin $parents[$rule.field]) { return $false }
+        }
+        if ($field.kind -ceq 'toggle') {
+            $null = $toggles.Add($field.key)
+            $parents.Add($field.key, @('true','false'))
+        }
+        if ($field.max_length -or $field.integer_range) {
+            $range = $field.integer_range
+            if ($range -and $range[0] -gt $range[1]) { return $false }
+            foreach ($value in @($field.default) + @($field.choices)) {
+                if ([string]::IsNullOrEmpty($value)) { continue }
+                if ($field.max_length -and @($value.EnumerateRunes()).Count -gt $field.max_length) { return $false }
+                if (!$range) { continue }
+                $n = 0
+                if ($value -cmatch '^[+-]?[0-9]*$') {
+                    if (![int]::TryParse($value, [ref]$n) -or $n -lt $range[0] -or $n -gt $range[1]) { return $false }
+                } elseif ($value -cne $field.default -or $value -cnotin $field.choices) { return $false }
+            }
+        }
+        if ($field.kind -cne 'choice') { continue }
+        if ($field.default -cnotin $field.choices) { return $false }
+        $parents.Add($field.key, $field.choices)
+        $count = $field.choices.Count
+        if ($field.display.dots) {
+            if ($field.display.dots.Count -ne $count) { return $false }
+            if ($count -eq 9) { $rows += 2 } elseif ($count -gt 5) { $rows++ }
+            $limit = 4
+        } elseif ($field.display.colors) {
+            if ($field.display.colors.Count -ne $count) { return $false }
+            $limit = 3
+        } elseif ($field.display -ceq 'buttons') {
+            $limit = [Math]::Min(10.0, [Math]::Floor(30 / $count))
+        } else {
+            continue
+        }
+        foreach ($label in $field.choices) {
+            if (@($label.EnumerateRunes()).Count -gt $limit) { return $false }
+        }
     }
-    return $true
+    foreach ($key in $m.settings.require_one) {
+        if (!$toggles.Contains($key)) { return $false }
+    }
+    return $rows -le 10
 }
 
 if ($Manifest) {
@@ -34,6 +87,22 @@ foreach ($name in 'hello-world', 'image-to-text', 'image-to-image') {
     $json = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "$name/manifest.json")
     if (!(Test-ExampleManifest $json)) { throw "Invalid example manifest for $name" }
     Write-Output "OK $name"
+}
+
+# The same basic controls and validation rules work for a text result.
+$sample = $json | ConvertFrom-Json -AsHashtable
+$sample.output = 'text'
+$sample.settings = @{
+    require_one = @('clip','disk')
+    fields = @(
+        @{ key='clip'; label='复制'; kind='toggle'; display='inline'; default='true' }
+        @{ key='disk'; label='保存'; kind='toggle'; display='inline'; default='false' }
+        @{ key='prefix'; label='前缀'; kind='text'; max_length=12; default='记录' }
+        @{ key='limit'; label='数量'; kind='text'; integer_range=@(1,50); choices=@('自动','10'); default='自动' }
+    )
+}
+if (!(Test-ExampleManifest ($sample | ConvertTo-Json -Depth 10 -Compress))) {
+    throw 'Rejected shared settings controls'
 }
 
 # Mutate the flip example in memory. Keep all installed packages untouched.
@@ -53,6 +122,16 @@ $cases = [ordered]@{
     unsupported = { $m.output = 'script' }
     session = { $m.mode = 'session' }
     field = { $m.settings.fields[0].default = '未知' }
+    previewTextResult = { $m.output = 'text'; $m.settings.fields[0].preview = $true }
+    previewNetwork = { $m.network = $true; $m.settings.fields[0].preview = $true }
+    previewSecret = { $m.settings.fields = @(@{ key='token'; label='密钥'; kind='secret'; preview=$true }) }
+    wrongToggle = { $m.settings.require_one = @('axis','missing') }
+    textLimit = { $m.settings.fields[0].max_length = 1 }
+    range = { $m.settings.fields = @(@{ key='scale'; label='比例'; kind='text'; integer_range=@(5,2) }) }
+    outOfRange = { $m.settings.fields = @(@{ key='scale'; label='比例'; kind='text'; integer_range=@(1,5); default='6' }) }
+    conditional = { $m.settings.fields[0].show_when = @{ field='axis'; equals='水平' } }
+    palette = { $m.settings.fields[0].display = @{ colors=@('ffffff','000000','123456') } }
+    dot = { $m.settings.fields[0].display = @{ dots=@(@(7,8), @(14,15)) } }
     secret = { $m.settings.fields = @(@{ key='token'; label='密钥'; kind='secret'; default='test' }) }
     collision = { $m.settings.fields += @(@{ key='axis'; label='重复'; kind='text' }) }
     icon = { $m.icon = '../icon.png' }
