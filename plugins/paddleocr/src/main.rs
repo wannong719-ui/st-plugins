@@ -5,35 +5,9 @@ mod paddle;
 #[path = "../../common/png.rs"]
 mod png;
 use serde_json::json;
-use std::{
-    io::{self, Read, Write},
-    process::ExitCode,
-};
+use std::process::ExitCode;
 
-fn run() -> Result<Vec<u8>, &'static str> {
-    let layout = match std::env::args().nth(1).as_deref() {
-        Some("--licenses") => {
-            return Ok([
-                include_str!("../LICENSE"),
-                include_str!("../THIRD-PARTY-NOTICES.txt"),
-            ]
-            .join("\n")
-            .into_bytes());
-        }
-        Some("--st-layout") => true,
-        None => false,
-        _ => return Err("不支持此操作"),
-    };
-    const LIMIT: u64 = 256 * 1024 * 1024;
-    let mut bytes = Vec::new();
-    io::stdin()
-        .lock()
-        .take(LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "无法读取图片")?;
-    if bytes.len() as u64 > LIMIT {
-        return Err("图片过大，请缩小选区");
-    }
+fn recognize(bytes: Vec<u8>, layout: bool) -> Result<serde_json::Value, &'static str> {
     let image = png::decode(bytes).map_err(|_| "PNG 图片无效")?;
     let rows =
         paddle::recognize(image).map_err(|_| "PaddleOCR 识别失败，请缩小选区或开启系统回退")?;
@@ -52,25 +26,27 @@ fn run() -> Result<Vec<u8>, &'static str> {
                 text.push_str(&token);
             }
         }
-        json!({"text": text})
+        json!(text)
     };
-    let bytes = serde_json::to_vec(&result).unwrap();
-    if bytes.len() > if layout { 2 * 1024 * 1024 } else { 65536 } {
-        return Err("文字太多，请缩小选区");
-    }
-    Ok(bytes)
+    Ok(result)
 }
 
 fn main() -> ExitCode {
-    let (bytes, status) = match run() {
-        Ok(bytes) => (bytes, ExitCode::SUCCESS),
-        Err(message) => (
-            json!({"error":message}).to_string().into_bytes(),
-            ExitCode::FAILURE,
-        ),
-    };
-    if io::stdout().write_all(&bytes).is_err() {
-        return ExitCode::FAILURE;
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsString::from("--licenses")])
+    {
+        println!(
+            "{}\n{}",
+            include_str!("../LICENSE"),
+            include_str!("../THIRD-PARTY-NOTICES.txt")
+        );
+        return ExitCode::SUCCESS;
     }
-    status
+    st_plugin_protocol::dispatch(&["image", "layout"], |request, png| {
+        let layout = request.kind == "layout";
+        let value = recognize(png, layout).map_err(|e| ("INTERNAL", e.into()))?;
+        st_plugin_protocol::recognition(value, layout)
+            .map_err(|code| (code, "文字太多，请缩小选区".into()))
+    })
 }

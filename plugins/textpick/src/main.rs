@@ -5,10 +5,7 @@ use layout::{Token, joins_cjk};
 mod ocr;
 
 use serde_json::json;
-use std::{
-    io::{self, BufRead, Read, Write},
-    process::ExitCode,
-};
+use std::process::ExitCode;
 use windows::{
     Win32::Foundation::E_FAIL,
     core::{Error, Result},
@@ -50,37 +47,6 @@ fn finish_row(rows: &mut Vec<Vec<Token>>, row: &mut Vec<Token>) {
         }
     }
     rows.push(std::mem::take(row));
-}
-
-fn run() -> Result<Vec<u8>> {
-    let mut input = io::stdin().lock();
-    let layout = match std::env::args().nth(1).as_deref() {
-        Some("--st-schema") => return Ok(include_bytes!("../settings.json").to_vec()),
-        Some("--st-layout") => true,
-        Some(mode @ ("--st-layout-config" | "--st-run")) => {
-            let mut line = Vec::new();
-            input.by_ref().take(32769).read_until(b'\n', &mut line)?;
-            if !line.ends_with(b"\n") || serde_json::from_slice::<serde_json::Value>(&line).is_err()
-            {
-                return Err(error("配置格式无效"));
-            }
-            mode == "--st-layout-config"
-        }
-        None => false,
-        _ => return Err(error("不支持此操作")),
-    };
-    const LIMIT: u64 = 256 * 1024 * 1024;
-    let mut png = Vec::new();
-    input.take(LIMIT + 1).read_to_end(&mut png)?;
-    if png.len() as u64 > LIMIT {
-        return Err(error("图片过大，请缩小选区"));
-    }
-    let value = recognize(png, layout)?;
-    let bytes = serde_json::to_vec(&value).unwrap();
-    if bytes.len() > if layout { 2 * 1024 * 1024 } else { 65536 } {
-        return Err(error("文字太多，请缩小选区"));
-    }
-    Ok(bytes)
 }
 
 fn recognize(png: Vec<u8>, layout: bool) -> Result<serde_json::Value> {
@@ -153,24 +119,19 @@ fn recognize(png: Vec<u8>, layout: bool) -> Result<serde_json::Value> {
         Ok(if layout {
             json!({"lines":rows})
         } else {
-            json!({"text":plain.join("\n")})
+            json!(plain.join("\n"))
         })
     })
     .map_err(|_| error("识别失败，请检查 Windows OCR 语言包或缩小选区"))
 }
 
 fn main() -> ExitCode {
-    let (bytes, status) = match run() {
-        Ok(bytes) => (bytes, ExitCode::SUCCESS),
-        Err(e) => (
-            json!({"error":e.message()}).to_string().into_bytes(),
-            ExitCode::FAILURE,
-        ),
-    };
-    if io::stdout().lock().write_all(&bytes).is_err() {
-        return ExitCode::FAILURE;
-    }
-    status
+    st_plugin_protocol::dispatch(&["image", "layout"], |request, png| {
+        let layout = request.kind == "layout";
+        let value = recognize(png, layout).map_err(|e| ("INTERNAL", e.message()))?;
+        st_plugin_protocol::recognition(value, layout)
+            .map_err(|code| (code, "文字太多，请缩小选区".into()))
+    })
 }
 
 #[cfg(test)]

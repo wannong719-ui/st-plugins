@@ -1,4 +1,4 @@
-use std::io::{self, Read};
+use std::io;
 
 fn recognize(png: &[u8]) -> image::ImageResult<String> {
     let mut reader = image::ImageReader::with_format(io::Cursor::new(png), image::ImageFormat::Png);
@@ -16,12 +16,11 @@ fn recognize(png: &[u8]) -> image::ImageResult<String> {
         .join("\r\n"))
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut png = Vec::new();
-    io::stdin().take(256 * 1024 * 1024).read_to_end(&mut png)?;
-    let text = recognize(&png)?;
-    serde_json::to_writer(io::stdout(), &serde_json::json!({"text":text}))?;
-    Ok(())
+fn main() -> std::process::ExitCode {
+    st_plugin_protocol::run("image", |_, png| {
+        let text = recognize(&png).map_err(|_| "INVALID_INPUT")?;
+        Ok((serde_json::json!({"type":"text","value":text}), vec![]))
+    })
 }
 
 #[cfg(test)]

@@ -75,23 +75,15 @@ try {
     Assert-Rejected { Open-PluginKey "$PSScriptRoot/publisher.blob" } '不匹配'
     Set-TestKey
     $signing = Open-PluginKey $pub
-    # Upgrade a signed pre-metadata catalog and verify both generations independently.
-    $compat = Join-Path $root 'compat'
-    $legacy = Get-PluginRelease 'qrcode-v0.8.0'
-    foreach ($field in 'category','icon','default_enabled') { $legacy.Manifest.Remove($field) }
-    $legacy.Manifest.min_st_version = '0.1.0'
-    $legacyPath = New-PluginPackage $legacy "$env:SystemRoot/System32/whoami.exe" $compat $signing
-    $old = Read-PluginPackage (Get-PluginRelease $legacy.Tag) $legacyPath $pub
-    $raw = [Text.Encoding]::UTF8.GetBytes((@{schema_version=1;plugins=@($old)} | ConvertTo-Json -Depth 10 -Compress))
-    [IO.File]::WriteAllBytes("$compat/index.json", $raw)
-    [IO.File]::WriteAllBytes("$compat/index.sig", (Get-PluginSignature $signing $raw))
-    $modernPath = New-TestRelease 'qrcode-v0.9.0'
-    $modern = Read-PluginPackage (Get-PluginRelease 'qrcode-v0.9.0') $modernPath $pub
-    if (!(Merge-PluginCatalog $modern $compat $signing $pub)) { throw '未更新旧目录' }
-    $both = Get-Content -Raw "$compat/index.json" | ConvertFrom-Json
-    if ($both.plugins[0].sha256 -cne $old.sha256 -or $both.plugins_v2[0].sha256 -cne $modern.sha256) { throw '未保留旧版插件' }
-    foreach ($file in $legacyPath,$modernPath) {
-        & "$PSScriptRoot/../Test-Catalog.ps1" -Directory $compat -PublicKey $pub -PackagePath $file
+    # Do not sign old API packages, or accept a signed catalog with a mixed API.
+    foreach ($api in 1,2) {
+        $legacy = Get-PluginRelease "qrcode-v0.8.$api"
+        $legacy.Manifest.api_version = $api
+        Assert-Rejected { New-PluginPackage $legacy "$env:SystemRoot/System32/whoami.exe" $root $signing } 'API v3'
+        $raw = [Text.Encoding]::UTF8.GetBytes((@{schema_version=3;plugins=@(@{manifest=$legacy.Manifest})} | ConvertTo-Json -Depth 10 -Compress))
+        [IO.File]::WriteAllBytes("$root/index.json",$raw)
+        [IO.File]::WriteAllBytes("$root/index.sig",(Get-PluginSignature $signing $raw))
+        Assert-Rejected { & "$PSScriptRoot/../Test-Catalog.ps1" -Directory $root -PublicKey $pub } 'API v3'
     }
     git init --bare --initial-branch=catalog $remote
     git init --initial-branch=catalog $checkout
@@ -164,14 +156,18 @@ try {
     $before = git -C $checkout rev-parse HEAD
     Update-TestCatalog $tag $package
     if ($before -ne (git -C $checkout rev-parse HEAD)) { throw '重复发布产生了新提交' }
-    $catalog = (Get-Content -Raw "$checkout/index.json" | ConvertFrom-Json).plugins_v2
+    $catalog = (Get-Content -Raw "$checkout/v3/index.json" | ConvertFrom-Json).plugins
     if ($catalog.Count -ne 4) { throw '合并后目录缺失插件' }
     foreach ($entry in $catalog) {
         $m = $entry.manifest
+        if (!(Test-Json -Json ($m | ConvertTo-Json -Depth 10 -Compress) -SchemaFile "$PSScriptRoot/../docs/v3/manifest.schema.json")) {
+            throw '签名清单不符合 API v3'
+        }
         $category = if ($m.id -eq 'st.paddleocr') { 'ocr' } else { 'extension' }
-        if ($m.category -cne $category -or !$m.icon -or $m.default_enabled -isnot [bool]) { throw '签名元数据错误' }
-        $api = if ($m.id -in 'st.translate','st.textpick') { 2 } else { 1 }
-        $min = '0.5.0'
+        if ($m.category -cne $category -or !$m.builtin_icon -or $m.default_enabled -isnot [bool]) { throw '签名元数据错误' }
+        $api = 3
+        $min = '0.6.0'
+        if ($m.id -in 'st.translate','st.textpick' -and !$m.settings.fields.Count) { throw '缺少设置字段' }
         if ($m.api_version -ne $api -or $m.min_st_version -ne $min) { throw '插件兼容性错误' }
     }
     $next = New-TestRelease 'textpick-v0.2.0'
@@ -180,7 +176,7 @@ try {
     $item = Read-PluginPackage (Get-PluginRelease 'textpick-v0.2.0') $next $pub
     $item.sha256 = '0' * 64
     Assert-Rejected { Merge-PluginCatalog $item $checkout $signing $pub } '同版本'
-    [IO.File]::AppendAllText("$checkout/index.json", ' ')
+    [IO.File]::AppendAllText("$checkout/v3/index.json", ' ')
     Assert-Rejected { Merge-PluginCatalog $item $checkout $signing $pub } '签名无效'
     $zip = [IO.Compression.ZipFile]::Open($next, 'Update')
     try {

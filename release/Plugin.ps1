@@ -10,7 +10,7 @@ function Get-PluginDefinitions {
             $p.category -cnotin 'extension','ocr' -or
             $p.icon -cnotin 'extension','ocr','translate','textpick','qrcode' -or
             $p.default_enabled -isnot [bool] -or
-            $p.api_version -is [string] -or $p.api_version -notin 1,2 -or ($p.category -ceq 'ocr' -and $p.api_version -ne 1) -or
+            $p.api_version -isnot [long] -or $p.api_version -ne 3 -or
             $p.min_st_version -cnotmatch '\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z' -or
             $p.name -isnot [string] -or $p.description -isnot [string] -or
             [string]::IsNullOrWhiteSpace($p.name) -or $p.name.Length -gt 24 -or $p.description.Length -gt 100 -or
@@ -29,17 +29,25 @@ function Get-PluginRelease([string]$Tag) {
     $plugins = Get-PluginDefinitions
     if ($slug -cnotin $plugins.psbase.Keys) { throw "插件标签无效：$Tag" }
     $p = $plugins[$slug]
-    [pscustomobject]@{
+    $release = [pscustomobject]@{
         Slug = $slug
         Tag = $Tag
         File = "$slug-$version.stplugin"
         Manifest = [ordered]@{
             id = "st.$slug"; name = $p.name; description = $p.description; version = $version
             api_version = $p.api_version; min_st_version = $p.min_st_version
-            category = $p.category; icon = $p.icon; default_enabled = $p.default_enabled
-            platform = 'windows-x86_64'; action = 'image-to-text'
+            category = $p.category; builtin_icon = $p.icon; default_enabled = $p.default_enabled
+            platform = 'windows-x86_64'; author = 'ST'; mode = 'once'
+            input = $(if ($slug -ceq 'translate') { 'text' } else { 'image' })
+            output = 'text'; network = ($slug -ceq 'translate')
+            entrypoints = @(if ($slug -ceq 'translate') { 'text-result' } else { 'screenshot' })
         }
     }
+    $schema = "$PSScriptRoot/../plugins/$slug/settings.json"
+    if (Test-Path -LiteralPath $schema) {
+        $release.Manifest.settings = Get-Content -Raw -Encoding utf8 -LiteralPath $schema | ConvertFrom-Json
+    } elseif ($slug -cin 'translate','textpick') { throw "缺少插件设置：$slug" }
+    return $release
 }
 
 function Open-PluginKey([string]$PublicKey, [switch]$Local) {
@@ -74,13 +82,17 @@ function Get-PluginSignature($Key, [byte[]]$Data) {
 }
 
 function New-PluginPackage($Release, [string]$Executable, [string]$Directory, $Key) {
+    if ($Release.Manifest.api_version -isnot [long] -or $Release.Manifest.api_version -ne 3) {
+        throw '仅允许打包 API v3 插件'
+    }
     $file = Get-Item -LiteralPath $Executable
     if ($file.Length -gt 64MB -or $file.Length -lt 64) { throw 'EXE 大小无效。' }
     $exe = [IO.File]::ReadAllBytes($file.FullName)
     $manifest = [ordered]@{}
     foreach ($field in $Release.Manifest.Keys) { $manifest[$field] = $Release.Manifest[$field] }
     $manifest.executable_sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($exe)).ToLowerInvariant()
-    $json = [Text.Encoding]::UTF8.GetBytes(($manifest | ConvertTo-Json -Compress))
+    $json = [Text.Encoding]::UTF8.GetBytes(($manifest | ConvertTo-Json -Depth 10 -Compress))
+    if ($json.Length -gt 8KB) { throw "插件清单超过 8 KiB" }
     $entries = [ordered]@{
         'manifest.json' = $json
         'signature.sig' = Get-PluginSignature $Key $json
@@ -102,29 +114,28 @@ function New-PluginPackage($Release, [string]$Executable, [string]$Directory, $K
 
 function Read-PluginPackage($Release, [string]$Package, [string]$PublicKey) {
     $item = & "$PSScriptRoot/../Test-Catalog.ps1" -PackageOnly -PublicKey $PublicKey -PackagePath $Package
-    $legacy = !($item.manifest.PSObject.Properties.Name -ccontains 'category')
     foreach ($field in $Release.Manifest.Keys) {
-        if ($legacy -and $field -in 'category','icon','default_enabled') { continue }
-        # Signed packages from before ST 0.5.0 predate the new manifest version floor.
-        if ($legacy -and $field -eq 'min_st_version' -and [version]$item.manifest.min_st_version -lt [version]'0.5.0') { continue }
-        if ($item.manifest.$field -cne $Release.Manifest[$field]) { throw "安装包与标签配置不符：$field" }
+        $actual = ConvertTo-Json -InputObject $item.manifest.$field -Depth 10 -Compress
+        $expected = ConvertTo-Json -InputObject $Release.Manifest[$field] -Depth 10 -Compress
+        if ($actual -cne $expected) { throw "安装包与标签配置不符：$field" }
     }
     return $item
 }
 
 function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey) {
+    if ($Item.manifest.api_version -ne 3) { throw '仅接受 API v3' }
+    $Directory = Join-Path $Directory 'v3'
+    $null = [IO.Directory]::CreateDirectory($Directory)
     $index = Join-Path $Directory 'index.json'
     $sig = Join-Path $Directory 'index.sig'
-    $legacy = @()
     $items = @()
     if ((Test-Path -LiteralPath $index) -or (Test-Path -LiteralPath $sig)) {
         $null = & "$PSScriptRoot/../Test-Catalog.ps1" -Directory $Directory -PublicKey $PublicKey
         $catalog = Get-Content -Raw -Encoding utf8 -LiteralPath $index | ConvertFrom-Json
-        $legacy = @($catalog.plugins)
-        if ($catalog.PSObject.Properties.Name -ccontains 'plugins_v2') { $items = @($catalog.plugins_v2) }
+        $items = @($catalog.plugins)
     }
     $id = $Item.manifest.id
-    foreach ($old in ($items + $legacy)) {
+    foreach ($old in $items) {
         if ($old.manifest.id -cne $id) { continue }
         if ([version]$old.manifest.version -gt [version]$Item.manifest.version) { throw "禁止回退 $id 的版本。" }
         if ($old.manifest.version -ceq $Item.manifest.version) {
@@ -132,17 +143,10 @@ function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey
             return $false
         }
     }
-    # Old ST clients reject unknown fields in any plugins[].manifest.
-    # Keep their last compatible packages unchanged, even after upgrading the same ID.
-    if ($Item.manifest.PSObject.Properties.Name -ccontains 'category') {
-        $items = @($items | Where-Object { $_.manifest.id -cne $id }) + @($Item)
-    } else {
-        $legacy = @($legacy | Where-Object { $_.manifest.id -cne $id }) + @($Item)
-    }
+    $items = @($items | Where-Object { $_.manifest.id -cne $id }) + @($Item)
     $data = [ordered]@{
-        schema_version = 1
-        plugins = @($legacy | Sort-Object { $_.manifest.id })
-        plugins_v2 = @($items | Sort-Object { $_.manifest.id })
+        schema_version = 3
+        plugins = @($items | Sort-Object { $_.manifest.id })
     }
     $json = [Text.Encoding]::UTF8.GetBytes(($data | ConvertTo-Json -Depth 10 -Compress))
     if ($json.Length -gt 256KB) { throw '插件目录超过 256 KiB。' }

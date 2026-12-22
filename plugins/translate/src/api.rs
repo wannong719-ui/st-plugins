@@ -115,17 +115,15 @@ fn split_source(content: &str) -> Result<(Option<&'static str>, &str)> {
     Ok((source, body))
 }
 
-pub fn text_reply(config: &Config, text: &str, editable: bool) -> Result<serde_json::Value> {
-    let detect = !editable
-        && config.report_source == "true"
-        && matches!(config.source.as_str(), "" | "自动检测");
+pub fn text_reply(config: &Config, text: &str, detect: bool) -> Result<serde_json::Value> {
+    let detect = detect && matches!(config.source.as_str(), "" | "自动检测");
     let translated = completion(config, text, detect)?;
     let (source, body) = if detect {
         split_source(&translated)?
     } else {
         (None, translated.as_str())
     };
-    let mut reply = serde_json::json!({"text":body});
+    let mut reply = serde_json::json!({"type":"text","value":body});
     if let Some(source) = source {
         reply["detected_source"] = source.into();
     }
@@ -414,14 +412,12 @@ mod tests {
         });
         let config = Config {
             input_target: String::new(),
-            report_source: String::new(),
             base_url: format!("http://{address}/v1/"),
             api_key: "test-key".into(),
             model: "test-model".into(),
             target: "简体中文".into(),
             source: "英语".into(),
             prompt: "保留术语".into(),
-            show_original: "false".into(),
         };
         assert_eq!(translate(&config, "synthetic text")?, "测试译文\r\n第二行");
         server.join().unwrap();
@@ -462,13 +458,11 @@ mod tests {
         });
         let config = Config {
             input_target: String::new(),
-            report_source: String::new(),
             base_url: format!("http://{address}/api/v1/chat/completions"),
             api_key: String::new(),
             model: String::new(),
             source: String::new(),
             target: String::new(),
-            show_original: String::new(),
             prompt: String::new(),
         };
         assert_eq!(models(&config)?, ["a-model", "z-model"]);

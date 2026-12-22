@@ -1,9 +1,8 @@
 mod api;
 mod config;
-mod ocr;
 
 use serde_json::json;
-use std::io::{self, BufRead, Read, Write};
+use st_plugin_protocol::Request;
 use std::process::ExitCode;
 use windows::Win32::Foundation::E_FAIL;
 use windows::core::{Error, Result};
@@ -12,39 +11,25 @@ fn error(message: impl AsRef<str>) -> Error {
     Error::new(E_FAIL, message.as_ref())
 }
 
-fn invoke() -> Result<serde_json::Value> {
-    let arg = std::env::args().nth(1);
-    if arg.as_deref() == Some("--st-schema") {
-        return serde_json::from_str(include_str!("../settings.json"))
-            .map_err(|_| error("配置声明无效"));
-    }
-    let mut input = io::stdin().lock();
-    let config = if arg.is_some() {
-        let mut line = Vec::new();
-        input.by_ref().take(32770).read_until(b'\n', &mut line)?;
-        if line.len() > 32769 {
-            return Err(error("插件配置过长"));
+fn invoke(request: Request) -> Result<serde_json::Value> {
+    let config: config::Config =
+        serde_json::from_value(json!(request.settings)).map_err(|_| error("请检查翻译插件设置"))?;
+    match request.kind.as_str() {
+        "options" if request.field.as_deref() == Some("model") => {
+            Ok(json!({"type":"options","options":api::models(&config)?}))
         }
-        serde_json::from_slice::<config::Config>(&line).map_err(|_| error("请检查翻译插件设置"))?
-    } else {
-        config::load()?
-    };
-    match arg.as_deref() {
-        Some("--st-options=model") => return Ok(json!({"options":api::models(&config)?})),
-        Some("--st-test") => {
+        "test" => {
             api::translate(&config, "Hello")?;
-            return Ok(json!({"ok":true}));
+            Ok(json!({"type":"none"}))
         }
-        Some(mode @ ("--st-input" | "--st-text")) => {
-            let mut text = String::new();
-            input.take(48 * 1024 + 1).read_to_string(&mut text)?;
-            let config = selection_config(config, mode == "--st-input", &text)?;
-            return api::text_reply(&config, &text, mode == "--st-input");
+        "input" | "text" | "detect" => {
+            let text = request.value.ok_or_else(|| error("缺少文字"))?;
+            let editable = request.kind == "input";
+            let config = selection_config(config, editable, &text)?;
+            api::text_reply(&config, &text, request.kind == "detect")
         }
-        Some("--st-run") | None => {}
-        _ => return Err(error("不支持此操作")),
+        _ => Err(error("不支持此操作")),
     }
-    Ok(json!({"text":translate(config,input)?}))
 }
 
 fn selection_config(
@@ -66,52 +51,15 @@ fn selection_config(
     Ok(config)
 }
 
-fn translate(config: config::Config, input: impl Read) -> Result<String> {
-    const MAX_PNG: u64 = 256 * 1024 * 1024;
-    let mut png = Vec::new();
-    input.take(MAX_PNG + 1).read_to_end(&mut png)?;
-    if png.len() as u64 > MAX_PNG {
-        return Err(error("图片过大，请缩小选区"));
-    }
-    let text = ocr::recognize(png).map_err(|_| error("无法识别图片，请检查 Windows OCR 语言包"))?;
-    if text.trim().is_empty() {
-        return Ok(String::new());
-    }
-    let translated = api::translate(&config, &text)?;
-    if config.show_original == "true" {
-        Ok(format!(
-            "译文\r\n{translated}\r\n\r\n原文\r\n{}",
-            text.replace('\n', "\r\n")
-        ))
-    } else {
-        Ok(translated)
-    }
-}
-
-fn response(result: Result<serde_json::Value>) -> (Vec<u8>, ExitCode) {
-    let err = match result {
-        Ok(text) => {
-            let bytes = serde_json::to_vec(&text).unwrap();
-            if bytes.len() <= 65536 {
-                return (bytes, ExitCode::SUCCESS);
-            }
-            error("译文过长，请缩小选区")
-        }
-        Err(e) => e,
-    };
-    let message = err.message();
-    (
-        serde_json::to_vec(&json!({"error": message})).unwrap(),
-        ExitCode::FAILURE,
-    )
-}
-
 fn main() -> ExitCode {
-    let (bytes, status) = response(invoke());
-    if io::stdout().write_all(&bytes).is_err() {
-        return ExitCode::FAILURE;
-    }
-    status
+    st_plugin_protocol::dispatch(
+        &["text", "input", "detect", "test", "options"],
+        |request, _| {
+            invoke(request)
+                .map(|v| (v, vec![]))
+                .map_err(|e| ("INTERNAL", e.message()))
+        },
+    )
 }
 
 #[cfg(test)]
@@ -140,14 +88,5 @@ mod tests {
         for invalid in ["  ", "a\0b", &"x".repeat(48 * 1024 + 1)] {
             assert!(selection_config(config(), true, invalid).is_err());
         }
-    }
-
-    #[test]
-    fn output_limit_counts_json_escapes() {
-        assert_eq!(
-            response(Ok(json!({"text":"\n".repeat(33000)}))).1,
-            ExitCode::FAILURE
-        );
-        assert_eq!(response(Ok(json!({"text":""}))).0, br#"{"text":""}"#);
     }
 }

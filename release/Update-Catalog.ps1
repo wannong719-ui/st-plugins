@@ -36,12 +36,12 @@ try {
             if (Merge-PluginCatalog $item $Checkout $key $PublicKey) { $changed = $true }
         }
         foreach ($file in $Package) {
-            & "$PSScriptRoot/../Test-Catalog.ps1" -Directory $Checkout -PublicKey $PublicKey -PackagePath $file
+            & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3" -PublicKey $PublicKey -PackagePath $file
         }
         # Public assets must be verified before any catalog entry becomes visible.
         if ($BeforePush) { & $BeforePush; $BeforePush = $null }
         if (!$changed) { Write-Host "$Tag 已收录。"; return }
-        git -C $Checkout add --sparse -- index.json index.sig
+        git -C $Checkout add --sparse -- v3/index.json v3/index.sig
         git -C $Checkout commit -m "chore(catalog): 更新 $($Tag -join '、')"
         $PSNativeCommandUseErrorActionPreference = $false
         try { git -C $Checkout push origin "HEAD:$ref" }
