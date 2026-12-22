@@ -62,7 +62,8 @@ try {
         $env:ST_RELEASE_TOKEN = $null
     }
     $publishBatch = {
-        $refs = foreach ($name in $tags) { "$($sha):refs/tags/$name" }
+        # Keep one refspec as an array so splatting never passes individual characters.
+        [string[]]$refs = foreach ($name in $tags) { "$($sha):refs/tags/$name" }
         git -C $checkout push --atomic origin @refs
         foreach ($name in $tags) {
             & "$PSScriptRoot/Publish.ps1" -Tag $name -Commit $sha
