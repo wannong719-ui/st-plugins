@@ -52,7 +52,10 @@ fn layer((w, h): (u32, u32), values: &Values) -> Result<Layer, &'static str> {
         "向右下倾斜" => 25.,
         _ => return Err("请选择水印方向"),
     };
-    let (color, opacity) = if get("hidden") == "true" {
+    let (color, opacity) = if get("st_action") == "preview" {
+        // The temporary overlay is independent of saved visible-mode styling.
+        (0x777f8a, 60)
+    } else if get("hidden") == "true" {
         (0, 100)
     } else {
         let color = match get("color") {
@@ -139,8 +142,16 @@ fn swap_rb(bytes: &mut [u8]) {
 fn process(request: Request, body: Vec<u8>) -> Result<Reply, Failure> {
     let invalid = |msg: &str| ("INVALID_CONFIG", msg.to_owned());
     let values = &request.settings;
+    let action = values.get("st_action").map(String::as_str);
+    let preview = action == Some("preview");
+    if preview && request.kind != "layer" {
+        return Err(invalid("排版预览仅接受图层请求"));
+    }
     if request.kind == "layer" {
-        if values.get("hidden").is_some_and(|v| v == "true") {
+        if action == Some("extract") {
+            return Err(invalid("提取隐藏水印需要原始图片"));
+        }
+        if !preview && values.get("hidden").is_some_and(|v| v == "true") {
             return Err(invalid("隐藏水印需要原始图片"));
         }
         let layer = layer(dimensions(&request)?, values).map_err(invalid)?;
@@ -164,7 +175,7 @@ fn process(request: Request, body: Vec<u8>) -> Result<Reply, Failure> {
             .map_err(|_| ("INVALID_INPUT", "请使用有效的 PNG 图片".into()))?
             .into_rgba8()
     };
-    if values.get("st_action").is_some_and(|v| v == "extract") {
+    if action == Some("extract") {
         let mask = if raw {
             hidden::extract::<true>(&image)
         } else {
@@ -209,7 +220,22 @@ fn process(request: Request, body: Vec<u8>) -> Result<Reply, Failure> {
 }
 
 fn main() -> ExitCode {
-    dispatch_reusable(&["image", "layer", "bgra"], process)
+    // Reuse GDI+ across draft edits. No graphics objects outlive a request,
+    // and an extraction-only process never initializes the font renderer.
+    let session = std::cell::OnceCell::new();
+    dispatch_reusable(&["image", "layer", "bgra"], |request, body| {
+        if request
+            .settings
+            .get("st_action")
+            .is_none_or(|v| v != "extract")
+        {
+            session
+                .get_or_init(stamp::Session::start)
+                .as_ref()
+                .map_err(|e| ("INTERNAL", (*e).to_owned()))?;
+        }
+        process(request, body)
+    })
 }
 
 #[cfg(test)]
@@ -229,6 +255,61 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn preview_is_a_layer_only_and_uses_the_plugins_style() {
+        let mut settings = defaults();
+        settings.insert("hidden".into(), "true".into());
+        settings.insert("color".into(), "红色".into());
+        settings.insert("opacity".into(), "100%".into());
+        let mut request = Request {
+            kind: "layer".into(),
+            bytes: 0,
+            settings,
+            value: Some("640x400".into()),
+            mime: None,
+            field: None,
+        };
+        let mut expected = defaults();
+        expected.insert("opacity".into(), "60%".into());
+        let reference = layer((640, 400), &expected).unwrap();
+        request
+            .settings
+            .insert("st_action".into(), "preview".into());
+        let (header, bytes) = process(request, vec![]).unwrap();
+        assert_eq!(header["type"], "layer");
+        let n = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+        assert_eq!(n, reference.positions.len());
+        for (pos, &(x, y)) in bytes[4..4 + n * 8]
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .zip(&reference.positions)
+        {
+            assert_eq!(&pos[..4], x.to_le_bytes());
+            assert_eq!(&pos[4..], y.to_le_bytes());
+        }
+        let stamp = image::load_from_memory(&bytes[4 + n * 8..])
+            .unwrap()
+            .into_rgba8();
+        assert_eq!(stamp, reference.stamp);
+        for (kind, action) in [
+            ("image", "preview"),
+            ("bgra", "preview"),
+            ("layer", "extract"),
+        ] {
+            let settings = Values::from([("st_action".into(), action.into())]);
+            let req = Request {
+                kind: kind.into(),
+                bytes: 0,
+                settings,
+                value: None,
+                mime: None,
+                field: None,
+            };
+            assert_eq!(process(req, vec![]).unwrap_err().0, "INVALID_CONFIG");
+        }
     }
 
     #[test]
