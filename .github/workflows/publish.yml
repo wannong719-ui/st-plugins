@@ -60,6 +60,7 @@ jobs:
             /release/
             /plugins/*/settings.json
             /Test-Catalog.ps1
+            /docs/v3/manifest.schema.json
             /.gitattributes
       - name: Get a repository token
         if: steps.check.outputs.publish == 'true'

@@ -49,6 +49,7 @@ jobs:
       - run: ./examples/Test-Manifests.ps1
       - run: cargo test --manifest-path examples/Cargo.toml --locked --test protocol
       - run: cargo test --manifest-path plugins/common/protocol/Cargo.toml --locked
+      - run: cargo test --manifest-path plugins/common/capture/Cargo.toml --locked
   plugins:
     needs: release-tests
     if: github.event.action != 'edited'

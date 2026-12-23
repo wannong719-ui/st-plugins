@@ -2,7 +2,7 @@
 
 **ST v0.6.0 只支持 API v3。** 官方和第三方插件都必须声明整数 `api_version: 3`，并使用同一套消息格式。没有旧协议适配器，也不会在调用失败后尝试旧入口。
 
-正式版 ST v0.6.0 支持四个官方识别和翻译插件。ST v0.6.1 增加了图片结果预览，可用[添加水印](../../plugins/watermark/src/main.rs)联调。第三方导入、文件字段、链接结果和持续采集仍是协议设计。以下示例可以独立运行，不需要安装 ST，不会读取剪贴板、截取屏幕或上传数据。迁移要求见[官方插件迁移](migration.md)。
+正式版 ST v0.6.0 支持四个官方识别和翻译插件。ST v0.6.1 增加了图片结果预览，可用[添加水印](../../plugins/watermark/src/main.rs)联调。ST v0.6.5 起支持官方交互插件，第三方导入、文件字段和链接结果仍是协议设计。以下示例可以独立运行，不需要安装 ST，不会读取剪贴板、截取屏幕或上传数据。迁移要求见[官方插件迁移](migration.md)。
 
 要做一个插件，先选一种输入和一种结果。一个包提供一个操作，作者可以用任何能编译为独立 Windows x64 EXE、能读写二进制标准流的语言。ST 管理入口、设置、启动、结果展示和退出。开发者维护自己的业务、安装包和发布渠道。
 
@@ -12,7 +12,7 @@
 | 从图片获取信息 | image → text | [读取图片宽高](../../examples/image-to-text/main.rs) |
 | 添加水印或修改图片 | image → image | [翻转图片并报告进度](../../examples/image-to-image/main.rs) |
 | 上传图片并返回链接 | image → url | [消息示例](protocol.md#链接结果) |
-| 持续采集、长截图、录屏 | frames → image 或 file | [会话扩展](sessions.md)，先供官方验证 |
+| 长截图、GIF 和 MP4 录屏 | region → file | [交互会话与模拟示例](interactive.md)，仅限指定官方插件 |
 
 ## 快速验证
 
@@ -50,4 +50,4 @@ cargo test --manifest-path examples/Cargo.toml --locked --test protocol utf8_tex
 - [错误码与取消](errors.md)
 - [安装包与安全](security.md)
 - [官方插件迁移](migration.md)
-- [长截图与录制会话](sessions.md)
+- [屏幕选区会话](interactive.md)

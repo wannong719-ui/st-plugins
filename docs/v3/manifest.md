@@ -13,10 +13,11 @@
 | platform | 固定为 windows-x86_64 |
 | homepage | 可选，完整 HTTPS 地址，最多 2,048 字符，规则同链接结果 |
 | icon | 可选，仅允许 icon.png。省略时使用宿主默认图标 |
-| mode | once 或 session。第三方仅允许 once |
+| mode | once 或 interactive。session 为未启用的草案。第三方仅允许 once |
 | input / output | 每个字段一个值。见下表。输出必须与成功结果一致 |
 | entrypoints | 非空且不重复的入口数组，不能包含输入类型不支持的入口 |
 | network | 必填布尔值。会联网的插件必须声明 true。宿主在执行前提醒用户本次交付什么数据 |
+| permissions | 仅 interactive 必填，依次为 screen_capture、own_window、save_file |
 | settings | 可选，省略时请求中的 settings 为 {} |
 | executable_sha256 / icon_sha256 | 打包时写入的文件原始字节摘要，64 位小写十六进制。成品必须有程序摘要，有图标时必须且仅此时提供图标摘要 |
 
@@ -26,9 +27,9 @@
 |---|---|---|---|
 | once | image | screenshot、pin、history、image-file、hotkey | text、image、url、file、none |
 | once | text | text-result | text、image、url、file、none |
-| session | frames | screenshot、hotkey | image、file，见[会话扩展](sessions.md) |
+| interactive | region | screenshot | file，插件负责保存，详见[交互会话](interactive.md) |
 
-screenshot 取框选图片，pin 取当前贴图，history 只取用户选中的一条截图，image-file 由宿主选图并转成 PNG。hotkey 由 ST 注册，用户设置按键后按下进入框选，不静默采集。text-result 由用户在结果页主动调用，仅传选中文字，未选中时须明确选择使用全文。
+screenshot 在 interactive 下只取桌面物理坐标，单次模式下取框选图片，pin 取当前贴图，history 只取用户选中的一条截图，image-file 由宿主选图并转成 PNG。hotkey 由 ST 注册，用户设置按键后按下进入框选，不静默采集。text-result 由用户在结果页主动调用，仅传选中文字，未选中时须明确选择使用全文。
 
 入口受启用状态和可用数据约束。多个入口共用同一份插件设置。排序、固定和快捷键保存在 ST，冲突时由用户选择。需求超出这个表时先扩展宿主协议，不能用插件 ID、显示名或图标触发额外权利。
 

@@ -6,7 +6,11 @@ function Get-PluginDefinitions {
     $plugins = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot/plugins.json" | ConvertFrom-Json -AsHashtable
     foreach ($slug in $plugins.psbase.Keys) {
         $p = $plugins[$slug]
-        if ($p.Contains('output') -and ($p.output -cne 'image' -or $p.category -cne 'extension' -or
+        if ($slug -cin 'recording','scroll') {
+            if ($p.mode -cne 'interactive' -or $p.output -cne 'file' -or $p.category -cne 'extension' -or
+                [version]$p.min_st_version -lt [version]'0.6.5') { throw "交互插件配置无效：$slug" }
+        } elseif ($p.Contains('mode') -and $p.mode -cne 'once') { throw "插件模式无效：$slug" }
+        elseif ($p.Contains('output') -and ($p.output -cne 'image' -or $p.category -cne 'extension' -or
             [version]$p.min_st_version -lt [version]'0.6.1')) { throw "图片插件配置无效：$slug" }
         if ($slug -cnotmatch '\A[a-z][a-z0-9-]{0,31}\z' -or
             $p.category -cnotin 'extension','ocr' -or
@@ -50,6 +54,11 @@ function Get-PluginRelease([string]$Tag) {
             output = $(if ($p.Contains('output')) { $p.output } else { 'text' }); network = ($slug -ceq 'translate')
             entrypoints = @(if ($slug -ceq 'translate') { 'text-result' } else { 'screenshot' })
         }
+    }
+    if ($slug -cin 'recording','scroll') {
+        $release.Manifest.mode = 'interactive'
+        $release.Manifest.input = 'region'
+        $release.Manifest.permissions = @('screen_capture','own_window','save_file')
     }
     $schema = "$PSScriptRoot/../plugins/$slug/settings.json"
     if (Test-Path -LiteralPath $schema) {
@@ -131,10 +140,11 @@ function Read-PluginPackage($Release, [string]$Package, [string]$PublicKey) {
     return $item
 }
 
-function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey, [ValidateSet('v3','v3.1','v3.2')]$Channel = 'v3') {
+function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey, [ValidateSet('v3','v3.1','v3.2','v3.3')]$Channel = 'v3') {
     if ($Item.manifest.api_version -ne 3) { throw '仅接受 API v3' }
     if ($Channel -eq 'v3' -and $Item.manifest.output -cne 'text') { throw '旧目录不能包含图片插件' }
-    if ($Channel -ne 'v3.2' -and $Item.manifest.id -ceq 'st.paddleocr-medium') { throw '高精度版需要 v3.2 目录' }
+    if ($Channel -ne 'v3.3' -and $Item.manifest.mode -ceq 'interactive') { throw '交互插件需要 v3.3 目录' }
+    if ($Channel -notin 'v3.2','v3.3' -and $Item.manifest.id -ceq 'st.paddleocr-medium') { throw '高精度版需要 v3.2 目录' }
     $Directory = Join-Path $Directory $Channel
     $null = [IO.Directory]::CreateDirectory($Directory)
     $index = Join-Path $Directory 'index.json'
