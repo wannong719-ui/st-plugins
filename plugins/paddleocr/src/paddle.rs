@@ -1,14 +1,12 @@
-//! Horizontal screenshot text. PP-OCRv5 Mobile DB detection + CTC recognition.
-use super::Token;
+//! Horizontal screenshot text. PP-OCRv6 DB detection + CTC recognition.
+use super::{Models, Token};
 use image::{
     DynamicImage, GenericImageView, RgbImage,
     imageops::{self, FilterType},
 };
 use ort::{session::Session, value::Tensor};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-const DET: &[u8] = include_bytes!("../target/paddle/det.onnx");
-const REC: &[u8] = include_bytes!("../target/paddle/rec.onnx");
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Clone, Copy, Debug)]
@@ -35,10 +33,10 @@ fn session(model: &[u8]) -> Result<Session> {
         .commit_from_memory(model)?)
 }
 
-pub fn recognize(image: DynamicImage) -> Result<Vec<Vec<Token>>> {
+pub fn recognize(models: &Models, image: DynamicImage) -> Result<Vec<Vec<Token>>> {
     let start = Instant::now();
     let rgb = image.into_rgb8();
-    let mut boxes = detect(&rgb)?;
+    let mut boxes = detect(models.detector, &rgb)?;
     if boxes.is_empty() {
         return Ok(vec![]);
     }
@@ -54,7 +52,7 @@ pub fn recognize(image: DynamicImage) -> Result<Vec<Vec<Token>>> {
         rest[..n].sort_by_key(|r| r.left);
         rest = &mut rest[n..];
     }
-    let mut rec = session(REC)?;
+    let mut rec = session(models.recognizer)?;
     let dict = rec
         .metadata()?
         .custom("character")?
@@ -64,7 +62,7 @@ pub fn recognize(image: DynamicImage) -> Result<Vec<Vec<Token>>> {
     alphabet.push(" ");
     let mut rows = Vec::new();
     for region in boxes {
-        if start.elapsed() > Duration::from_secs(14) {
+        if start.elapsed() > models.budget {
             return Err("recognition budget exceeded".into());
         }
         let line = recognize_line(&mut rec, &alphabet, &rgb, region)?;
@@ -75,7 +73,7 @@ pub fn recognize(image: DynamicImage) -> Result<Vec<Vec<Token>>> {
     Ok(rows)
 }
 
-fn detect(image: &RgbImage) -> Result<Vec<Region>> {
+fn detect(detector: &[u8], image: &RgbImage) -> Result<Vec<Region>> {
     let (w, h) = image.dimensions();
     // Avoid shrinking small desktop fonts too far on full-screen captures.
     let side = (w.max(h) as f32 * 0.75).clamp(832., 1344.);
@@ -105,7 +103,7 @@ fn detect(image: &RgbImage) -> Result<Vec<Region>> {
     }
     // Inference only needs the tensor. Release the resized pixels before loading the model.
     drop(scaled);
-    let mut det = session(DET)?;
+    let mut det = session(detector)?;
     let x = Tensor::from_array(([1, 3, height, width], input))?;
     let result = det.run(ort::inputs![x])?;
     let (shape, probs) = result[0].try_extract_tensor::<f32>()?;
@@ -306,16 +304,35 @@ mod tests {
 
     #[test]
     fn embedded_models_run_without_sidecar_files() {
-        let blank = DynamicImage::ImageRgb8(RgbImage::from_pixel(240, 64, image::Rgb([255; 3])));
-        assert!(recognize(blank).unwrap().is_empty());
-        let rec = session(REC).unwrap();
-        let dictionary = rec
-            .metadata()
-            .unwrap()
-            .custom("character")
-            .unwrap()
-            .unwrap();
-        assert!(dictionary.lines().any(|s| s == "字"));
+        for models in [
+            Models {
+                budget: std::time::Duration::from_secs(14),
+                detector: include_bytes!("../target/paddle/PP-OCRv6_det_tiny.onnx"),
+                recognizer: include_bytes!("../target/paddle/PP-OCRv6_rec_tiny.onnx"),
+            },
+            Models {
+                budget: std::time::Duration::from_secs(14),
+                detector: include_bytes!("../target/paddle/PP-OCRv6_det_small.onnx"),
+                recognizer: include_bytes!("../target/paddle/PP-OCRv6_rec_small.onnx"),
+            },
+            Models {
+                budget: std::time::Duration::from_secs(14),
+                detector: include_bytes!("../target/paddle/PP-OCRv6_det_medium.onnx"),
+                recognizer: include_bytes!("../target/paddle/PP-OCRv6_rec_medium.onnx"),
+            },
+        ] {
+            let blank =
+                DynamicImage::ImageRgb8(RgbImage::from_pixel(240, 64, image::Rgb([255; 3])));
+            assert!(recognize(&models, blank).unwrap().is_empty());
+            let rec = session(models.recognizer).unwrap();
+            let dictionary = rec
+                .metadata()
+                .unwrap()
+                .custom("character")
+                .unwrap()
+                .unwrap();
+            assert!(dictionary.lines().any(|s| s == "字"));
+        }
     }
 
     #[test]

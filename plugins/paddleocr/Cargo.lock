@@ -675,7 +675,7 @@ checksum = "51d44cfb396c3caf6fbfd0ab422af02631b69ddd96d2eff0b0f0724f9024051b"
 
 [[package]]
 name = "st-paddleocr"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "image",
  "ort",

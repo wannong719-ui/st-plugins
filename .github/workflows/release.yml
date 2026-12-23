@@ -56,11 +56,11 @@ jobs:
           . ./release/Plugin.ps1
           $PSNativeCommandUseErrorActionPreference = $true
           $slug = (Get-PluginRelease $env:PLUGIN_TAG).Slug
-          Set-Location "plugins/$slug"
+          Set-Location "plugins/$(Get-PluginProject $slug)"
           cargo fmt -- --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked --release
-          cargo build --locked --release
+          cargo build --locked --release --bin "st-$slug"
           New-Item -ItemType Directory ../../unsigned | Out-Null
           Copy-Item -LiteralPath "target/release/st-$slug.exe" -Destination ../../unsigned
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -1,16 +1,38 @@
 use sha2::{Digest, Sha256};
 use std::{env, fs, path::Path, process::Command};
 
-// RapidOCR v3.10.0 PP-OCRv5 Mobile ONNX conversions. The dictionary is
+// RapidOCR v3.10.0 PP-OCRv6 ONNX conversions. The dictionary is
 // embedded in the recognition model's "character" metadata.
-const MODELS: [(&str, &str); 2] = [
+const MODELS: [(&str, &str, &str); 6] = [
     (
+        "tiny",
         "det",
-        "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+        "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5",
     ),
     (
+        "tiny",
         "rec",
-        "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5",
+        "e16e242de5937ad92609223f19bc2aff3727ee40b095f996907c24749bad251b",
+    ),
+    (
+        "small",
+        "det",
+        "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+    ),
+    (
+        "small",
+        "rec",
+        "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+    ),
+    (
+        "medium",
+        "det",
+        "92078b7355007ccfffcd4c8cd441a3afd4538904d06881b29a155e1e679907c2",
+    ),
+    (
+        "medium",
+        "rec",
+        "eef444829dbbe18d7fea59a3f6eb75647518d2b3a9568d27c92e42940204894b",
     ),
 ];
 
@@ -18,8 +40,9 @@ fn main() -> std::io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
     let dir = Path::new("target/paddle");
     fs::create_dir_all(dir)?;
-    for (kind, sha) in MODELS {
-        let file = dir.join(format!("{kind}.onnx"));
+    for (tier, kind, sha) in MODELS {
+        let filename = format!("PP-OCRv6_{kind}_{tier}.onnx");
+        let file = dir.join(&filename);
         println!("cargo:rerun-if-changed={}", file.display());
         if !file.exists() {
             assert_ne!(
@@ -29,7 +52,7 @@ fn main() -> std::io::Result<()> {
                 file.display()
             );
             let url = format!(
-                "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/{kind}/ch_PP-OCRv5_{kind}_mobile.onnx"
+                "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/{kind}/{filename}"
             );
             let temp = file.with_extension(format!("{}.part", std::process::id()));
             let result = Command::new("curl.exe")
