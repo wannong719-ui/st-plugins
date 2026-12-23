@@ -1,6 +1,6 @@
 [package]
 name = "st-watermark"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "Apache-2.0"
 
@@ -18,3 +18,10 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # Keep PNG encoding and blending interactive on large captures in ST Dev.
 [profile.dev]
 opt-level = 2
+
+# Optimize across the protocol and image libraries without lowering the
+# optimization level of the pixel, transform or PNG encoding loops.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

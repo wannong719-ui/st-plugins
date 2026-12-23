@@ -15,7 +15,26 @@ fn check(status: gd::Status) -> Result<()> {
     }
 }
 
-struct Session(usize);
+pub(super) struct Session(usize);
+
+impl Session {
+    pub(super) fn start() -> Result<Self> {
+        unsafe {
+            let mut token = 0;
+            check(gd::GdiplusStartup(
+                &mut token,
+                &gd::GdiplusStartupInput {
+                    GdiplusVersion: 1,
+                    SuppressExternalCodecs: 1,
+                    ..Default::default()
+                },
+                null_mut(),
+            ))?;
+            Ok(Self(token))
+        }
+    }
+}
+
 impl Drop for Session {
     fn drop(&mut self) {
         unsafe { gd::GdiplusShutdown(self.0) }
@@ -72,17 +91,9 @@ pub fn render(
 ) -> Result<RgbaImage> {
     let text = text.encode_utf16().collect::<Vec<_>>();
     unsafe {
-        let mut token = 0;
-        check(gd::GdiplusStartup(
-            &mut token,
-            &gd::GdiplusStartupInput {
-                GdiplusVersion: 1,
-                SuppressExternalCodecs: 1,
-                ..Default::default()
-            },
-            null_mut(),
-        ))?;
-        let _session = Session(token);
+        // Unit tests also call render directly, outside the request loop.
+        #[cfg(test)]
+        let _session = Session::start()?;
         let mut family = null_mut();
         if gd::GdipCreateFontFamilyFromName(
             windows_sys::w!("Microsoft YaHei UI"),

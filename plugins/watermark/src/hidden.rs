@@ -42,24 +42,29 @@ impl Grid {
 }
 
 fn coefficient<const BGRA: bool>(block: &[u8], stride: usize) -> Option<i32> {
-    let mut sum = 0;
+    // The basis contains only +1 and -1. Accumulate the three channel
+    // projections first and convert to luminance once per block. All
+    // arithmetic stays integral, including the final truncation toward zero.
+    let mut sums = [0i32; 3];
     for y in 0..8 {
-        for (p, s) in block[y * stride..y * stride + 32]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .zip(BASIS)
-        {
-            if p[3] != 255 {
-                return None;
+        let row = block[y * stride..y * stride + 32].as_chunks::<4>().0;
+        let mut alpha = 255;
+        for (p, sign) in row.iter().zip(BASIS) {
+            alpha &= p[3];
+            for (sum, &value) in sums.iter_mut().zip(p) {
+                *sum += sign * i32::from(value);
             }
-            sum += s
-                * (77 * i32::from(p[if BGRA { 2 } else { 0 }])
-                    + 150 * i32::from(p[1])
-                    + 29 * i32::from(p[if BGRA { 0 } else { 2 }]));
+        }
+        if alpha != 255 {
+            return None;
         }
     }
-    Some(sum / 256)
+    let [r, g, b] = if BGRA {
+        [sums[2], sums[1], sums[0]]
+    } else {
+        sums
+    };
+    Some((77 * r + 150 * g + 29 * b) / 256)
 }
 
 // Opposite phases (+/-12) give equal brightness on solid backgrounds.
@@ -301,6 +306,29 @@ mod tests {
             }
             assert!(out == expected, "{pos}");
         }
+    }
+
+    #[test]
+    fn projection_matches_per_pixel_luminance() {
+        // Include row padding and both positive and negative sums.
+        let mut block = [255u8; 8 * 44];
+        let mut seed = 17u32;
+        for _ in 0..128 {
+            let mut expected = [0i32; 2];
+            for row in block.as_chunks_mut::<44>().0 {
+                for (p, sign) in row.as_chunks_mut::<4>().0.iter_mut().zip(BASIS) {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    p[..3].copy_from_slice(&seed.to_le_bytes()[1..]);
+                    let [a, g, b] = [i32::from(p[0]), i32::from(p[1]), i32::from(p[2])];
+                    expected[0] += sign * (77 * a + 150 * g + 29 * b);
+                    expected[1] += sign * (29 * a + 150 * g + 77 * b);
+                }
+            }
+            assert_eq!(coefficient::<false>(&block, 44), Some(expected[0] / 256));
+            assert_eq!(coefficient::<true>(&block, 44), Some(expected[1] / 256));
+        }
+        block[7 * 44 + 31] = 254;
+        assert_eq!(coefficient::<true>(&block, 44), None);
     }
 
     #[test]

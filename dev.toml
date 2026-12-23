@@ -55,5 +55,5 @@ default_enabled = true
 settings = "plugins/watermark/settings.json"
 name = "水印"
 description = "添加文字水印、嵌入或提取隐藏水印，支持截图时自动添加"
-version = "0.1.0"
+version = "0.1.1"
 executable = "plugins/watermark/target/debug/st-watermark.exe"
