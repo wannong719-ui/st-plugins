@@ -26,11 +26,29 @@
     "icon": "textpick",
     "default_enabled": true
   },
-  "paddleocr": {
-    "name": "PaddleOCR",
-    "description": "离线识别横排中文和英文，无需安装系统语言包",
+  "paddleocr-tiny": {
+    "name": "PaddleOCR 极速版",
+    "description": "适合短句和快速取词，占用内存较少",
     "api_version": 3,
     "min_st_version": "0.6.0",
+    "category": "ocr",
+    "icon": "ocr",
+    "default_enabled": true
+  },
+  "paddleocr": {
+    "name": "PaddleOCR 标准版（推荐）",
+    "description": "兼顾速度和准确率，适合日常截图，支持 50 种语言",
+    "api_version": 3,
+    "min_st_version": "0.6.0",
+    "category": "ocr",
+    "icon": "ocr",
+    "default_enabled": true
+  },
+  "paddleocr-medium": {
+    "name": "PaddleOCR 高精度版",
+    "description": "适合密集文字和复杂图片，识别耗时较长",
+    "api_version": 3,
+    "min_st_version": "0.6.4",
     "category": "ocr",
     "icon": "ocr",
     "default_enabled": true

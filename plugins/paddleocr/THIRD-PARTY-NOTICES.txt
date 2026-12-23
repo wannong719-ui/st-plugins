@@ -1,6 +1,6 @@
 ST PaddleOCR
 
-PP-OCRv5 Mobile detection and recognition models
+PP-OCRv6 detection and recognition models (Tiny, Small or Medium)
 PaddleOCR contributors, Apache License 2.0
 https://github.com/PaddlePaddle/PaddleOCR
 

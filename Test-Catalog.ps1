@@ -63,7 +63,8 @@ try {
             if ($id -cnotmatch '^st\.[a-z][a-z0-9-]{0,31}$' -or $releases.ContainsKey($id)) {
                 throw "插件 ID 无效或重复：$id"
             }
-            if ($item.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $item.size -le 0 -or $item.size -gt 64MB) {
+            $limit = if ($id -ceq 'st.paddleocr-medium') { 192MB } else { 64MB }
+            if ($item.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $item.size -le 0 -or $item.size -gt $limit) {
                 throw "插件包摘要或大小无效：$id"
             }
             $releases[$id] = $item
@@ -72,7 +73,7 @@ try {
         if (!$PackagePath) { return }
     }
     $file = Get-Item -LiteralPath $PackagePath
-    if ($file.Length -gt 64MB) { throw '插件包超过 64 MiB' }
+    if ($file.Length -gt 192MB) { throw '插件包过大' }
     $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     if (!$PackageOnly) {
         $matchList = @($releases.Values | Where-Object { $_.sha256 -eq $hash -and $_.size -eq $file.Length })
@@ -95,7 +96,9 @@ try {
                 throw '清单与目录不一致'
             }
         }
-        $exe = Read-PluginEntry $zip 'plugin.exe' 64MB
+        $limit = if ($manifest.id -ceq 'st.paddleocr-medium') { 192MB } else { 64MB }
+        if ($file.Length -gt $limit) { throw '插件包过大' }
+        $exe = Read-PluginEntry $zip 'plugin.exe' $limit
         if ([Convert]::ToHexString([SHA256]::HashData($exe)) -ne $manifest.executable_sha256) {
             throw 'plugin.exe 的 SHA-256 与清单不一致'
         }

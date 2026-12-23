@@ -16,7 +16,7 @@ function Set-TestKey {
 function New-TestRelease([string]$Tag) {
     $release = Get-PluginRelease $Tag
     $exe = if ($UseBuilds) {
-        "$PSScriptRoot/../plugins/$($release.Slug)/target/release/st-$($release.Slug).exe"
+        "$PSScriptRoot/../plugins/$(Get-PluginProject $release.Slug)/target/release/st-$($release.Slug).exe"
     } else {
         "$env:SystemRoot/System32/whoami.exe"
     }
@@ -179,6 +179,17 @@ try {
         $watermark.output -cne 'image' -or $watermark.min_st_version -ne '0.6.1' -or
         !(Test-Json -Json ($watermark | ConvertTo-Json -Depth 12 -Compress) -SchemaFile "$PSScriptRoot/../docs/v3/manifest.schema.json")) {
         throw '水印目录兼容测试失败'
+    }
+    $tiny = New-TestRelease 'paddleocr-tiny-v0.3.0'
+    Update-TestCatalog 'paddleocr-tiny-v0.3.0' $tiny
+    $previous = (Get-FileHash "$checkout/v3.1/index.json").Hash
+    $medium = New-TestRelease 'paddleocr-medium-v0.3.0'
+    Update-TestCatalog 'paddleocr-medium-v0.3.0' $medium
+    $tiers = (Get-Content -Raw "$checkout/v3.2/index.json" | ConvertFrom-Json).plugins
+    if ($tiers.Count -ne 7 -or @($tiers.manifest | Where-Object category -eq 'ocr').Count -ne 3 -or
+        $previous -ne (Get-FileHash "$checkout/v3.1/index.json").Hash -or
+        (Get-Content -Raw "$checkout/v3/index.json").Contains('st.paddleocr-medium')) {
+        throw '三档 OCR 目录兼容测试失败'
     }
     $next = New-TestRelease 'textpick-v0.2.0'
     Update-TestCatalog 'textpick-v0.2.0' $next

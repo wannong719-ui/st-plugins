@@ -1,8 +1,8 @@
 # ST 插件
 
-本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`catalog` 分支的 `v3.1/` 和 `v3/` 保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
+本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`catalog` 分支的 `v3.2/`、`v3.1/` 和 `v3/` 保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
 
-> 二维码识别 v2.0.0、截图取词 v0.2.0、AI 翻译 v0.2.0 和 PaddleOCR v0.2.0 使用 [API v3](docs/v3/README.md)，要求 **ST v0.6.0 或更高版本**。v0.5.5 及更早版本继续使用原有插件。详见[迁移说明](docs/v3/migration.md)。
+> 二维码识别 v2.0.0、截图取词 v0.2.0、AI 翻译 v0.2.0 和 PaddleOCR 极速版、标准版 v0.3.0 使用 [API v3](docs/v3/README.md)，要求 **ST v0.6.0 或更高版本**。高精度版需要支持新版目录的 ST v0.6.4 或更高版本。v0.5.5 及更早版本继续使用原有插件。详见[迁移说明](docs/v3/migration.md)。
 
 ## 安装与使用
 
@@ -10,7 +10,15 @@
 
 ## PaddleOCR
 
-[PaddleOCR](plugins/paddleocr)（`st.paddleocr`）是独立的离线识别引擎，使用 PP-OCRv5 Mobile 识别横排中英文。ST 在「设置 → 图文识别」统一选择引擎，截图取词、截图和图片翻译、F7 文字识别均使用这个设置。PaddleOCR 不占用单独的截图工具栏位置。在「图文识别」页面点击下载图标安装，通过「⋯」更新、回退或卸载。
+[PaddleOCR](plugins/paddleocr) 在本机离线提取截图和图片中的横排文字，不上传图片。三个版本可以独立下载、更新和卸载，也可以同时安装。
+
+| 版本 | 插件 ID | 模型 | 适用场景 |
+|---|---|---|---|
+| 极速版 | `st.paddleocr-tiny` | PP-OCRv6 Tiny | 快速取词和短句，内存占用较低，不支持日文 |
+| 标准版（推荐） | `st.paddleocr` | PP-OCRv6 Small | 日常截图，支持简繁中文、英文、日文等 50 种语言 |
+| 高精度版 | `st.paddleocr-medium` | PP-OCRv6 Medium | 密集文字和复杂图片，识别耗时较长 |
+
+标准版沿用旧版插件 ID。更新后保留原有引擎选择，首次安装新档位时自动选中该档。ST 在「设置 → 图文识别」统一选择引擎，截图取词、截图和图片翻译、F7 文字识别均使用这个设置。PaddleOCR 不占用单独的截图工具栏位置。在「图文识别」页面点击下载图标安装，通过「⋯」更新、回退或卸载。
 
 - 安装并启用后默认优先使用 PaddleOCR。卸载当前引擎或无法取得普通用户权限时使用 Windows OCR。
 - 默认开启「使用 Windows OCR 重试」。PaddleOCR 运行失败或未找到文字时，ST 会调用原有系统识别路径，需要安装对应的 Windows OCR 语言包。已有识别结果时不会自动纠错。
@@ -61,7 +69,7 @@ ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件�
 - 在「扩展管理 → 水印 → ⋯ → 提取隐藏水印…」选择图片。预览里的「提取原图水印」也只检查输入原图。提取成功会打开黑白图案，可复制、保存或贴图。早期开发版只嵌入了文字，这些图片仍可提取文字。隐藏水印没有加密，不能作为来源证明。建议保存为 PNG。JPEG 压缩、裁剪、缩放和重新截图都可能导致无法提取。图案过大时会降低嵌入的位图分辨率，提取时仍按原来的尺寸和位置展示。面积或不透明区域不足时请缩短文字或扩大选区。
 - 水印插件离线运行，不读取源文件路径。普通权限下进程按需启动，空闲约 30 秒退出。管理员模式仍通过普通用户代理单次调用。主程序仅缓存最近一份符合大小限制的明水印图层，插件在进程内复用最近一份压缩图案。
 
-水印使用 v3 的 `output = "image"`。ST v0.6.1 起读取 `catalog/v3.1` 完整签名目录。`catalog/v3` 保留给 ST v0.6.0，仅收录文字输出插件。
+水印使用 v3 的 `output = "image"`。支持高精度版的 ST 读取 `catalog/v3.2` 完整签名目录。旧版 ST 继续读取 `catalog/v3.1`，其中不收录超过 64 MiB 的高精度版。`catalog/v3` 保留给 ST v0.6.0，仅收录文字输出插件。
 
 ## 本地调试
 
@@ -84,7 +92,7 @@ ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件�
 
 - `dev.toml` 必填 `api_version = 3`。需要设置页时指定相对路径，例如 `settings = "plugins/translate/settings.json"`。发布工具把设置声明写入签名清单，打开设置不运行插件。
 - `category` 为 `extension` 时进入扩展管理，`ocr` 进入图文识别。`icon` 在签名清单中对应 `builtin_icon`。`default_enabled` 仅应用于新安装。
-- 官方包使用 `st.*`，完整目录文件为 `v3.1/index.json` 和 `v3.1/index.sig`。每个 ID 仅出现一次。独立开发示例、配置和消息格式见 [API v3 开发指南](docs/v3/README.md)。
+- 官方包使用 `st.*`，完整目录文件为 `v3.2/index.json` 和 `v3.2/index.sig`。每个 ID 仅出现一次。独立开发示例、配置和消息格式见 [API v3 开发指南](docs/v3/README.md)。
 
 ## 维护与发布
 
@@ -142,6 +150,6 @@ $runId = Read-Host '输入 Plugin release 运行编号'
 
 ### PaddleOCR 构建依赖
 
-PaddleOCR 插件的 EXE 内置两份模型、识别字典和 ONNX Runtime。首次编译由 [build.rs](plugins/paddleocr/build.rs) 使用系统 curl 从 [RapidOCR v3.10.0](https://www.modelscope.cn/models/RapidAI/RapidOCR/files?Revision=v3.10.0) 获取移动版 ONNX 文件，校验 SHA-256 后缓存到 `plugins/paddleocr/target/paddle/`。也可提前放入校验值匹配的 `det.onnx` 和 `rec.onnx`。ort-sys 首次构建另需下载静态推理库。第三方许可见 [说明文件](plugins/paddleocr/THIRD-PARTY-NOTICES.txt) 或运行 `st-paddleocr.exe --licenses`。
+PaddleOCR 插件的 EXE 内置两份模型、识别字典和 ONNX Runtime。首次编译由 [build.rs](plugins/paddleocr/build.rs) 使用系统 curl 从 [RapidOCR v3.10.0](https://www.modelscope.cn/models/RapidAI/RapidOCR/files?Revision=v3.10.0) 获取三档共六份 ONNX 文件，校验 SHA-256 后缓存到 `plugins/paddleocr/target/paddle/`。也可提前放入校验值匹配的 `PP-OCRv6_{det,rec}_{tiny,small,medium}.onnx` 文件。三个可执行文件各自只包含对应档位的一对模型。ort-sys 首次构建另需下载静态推理库。第三方许可见 [说明文件](plugins/paddleocr/THIRD-PARTY-NOTICES.txt) 或运行 `st-paddleocr.exe --licenses`。
 
 运行使用 CPU，无需另放模型或 onnxruntime.dll。当前 Windows x64 构建依赖系统 DirectML、DXCore 和 Microsoft Visual C++ 2015–2022 x64 运行库。若系统缺少必需的 DLL，PaddleOCR 无法启动，ST 可按设置回退到系统识别。

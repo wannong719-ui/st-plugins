@@ -36,14 +36,36 @@ executable = "plugins/textpick/target/debug/st-textpick.exe"
 
 [[plugins]]
 api_version = 3
+id = "st.paddleocr-tiny"
+category = "ocr"
+icon = "ocr"
+default_enabled = true
+name = "PaddleOCR 极速版"
+description = "适合短句和快速取词，占用内存较少"
+version = "0.3.0"
+executable = "plugins/paddleocr/target/debug/st-paddleocr-tiny.exe"
+
+[[plugins]]
+api_version = 3
 id = "st.paddleocr"
 category = "ocr"
 icon = "ocr"
 default_enabled = true
-name = "PaddleOCR"
-description = "离线识别横排中文和英文，无需安装系统语言包"
-version = "0.2.0"
+name = "PaddleOCR 标准版（推荐）"
+description = "兼顾速度和准确率，适合日常截图，支持 50 种语言"
+version = "0.3.0"
 executable = "plugins/paddleocr/target/debug/st-paddleocr.exe"
+
+[[plugins]]
+api_version = 3
+id = "st.paddleocr-medium"
+category = "ocr"
+icon = "ocr"
+default_enabled = true
+name = "PaddleOCR 高精度版"
+description = "适合密集文字和复杂图片，识别耗时较长"
+version = "0.3.0"
+executable = "plugins/paddleocr/target/debug/st-paddleocr-medium.exe"
 
 [[plugins]]
 api_version = 3

@@ -21,6 +21,12 @@ function Get-PluginDefinitions {
     return $plugins
 }
 
+# Each OCR profile ships one binary from the same Cargo project.
+function Get-PluginProject([string]$Slug) {
+    if ($Slug -cin 'paddleocr-tiny','paddleocr-medium') { return 'paddleocr' }
+    return $Slug
+}
+
 function Get-PluginRelease([string]$Tag) {
     if ($Tag -cnotmatch '\A([a-z][a-z0-9-]{0,31})-v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\z') {
         throw "插件标签无效：$Tag"
@@ -88,7 +94,8 @@ function New-PluginPackage($Release, [string]$Executable, [string]$Directory, $K
         throw '仅允许打包 API v3 插件'
     }
     $file = Get-Item -LiteralPath $Executable
-    if ($file.Length -gt 64MB -or $file.Length -lt 64) { throw 'EXE 大小无效。' }
+    $limit = if ($Release.Manifest.id -ceq 'st.paddleocr-medium') { 192MB } else { 64MB }
+    if ($file.Length -gt $limit -or $file.Length -lt 64) { throw 'EXE 大小无效。' }
     $exe = [IO.File]::ReadAllBytes($file.FullName)
     $manifest = [ordered]@{}
     foreach ($field in $Release.Manifest.Keys) { $manifest[$field] = $Release.Manifest[$field] }
@@ -124,9 +131,10 @@ function Read-PluginPackage($Release, [string]$Package, [string]$PublicKey) {
     return $item
 }
 
-function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey, [ValidateSet('v3','v3.1')]$Channel = 'v3') {
+function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey, [ValidateSet('v3','v3.1','v3.2')]$Channel = 'v3') {
     if ($Item.manifest.api_version -ne 3) { throw '仅接受 API v3' }
     if ($Channel -eq 'v3' -and $Item.manifest.output -cne 'text') { throw '旧目录不能包含图片插件' }
+    if ($Channel -ne 'v3.2' -and $Item.manifest.id -ceq 'st.paddleocr-medium') { throw '高精度版需要 v3.2 目录' }
     $Directory = Join-Path $Directory $Channel
     $null = [IO.Directory]::CreateDirectory($Directory)
     $index = Join-Path $Directory 'index.json'
