@@ -93,7 +93,7 @@ permissions = ["screen_capture", "own_window", "save_file"]
 settings = "plugins/recording/settings.json"
 name = "屏幕录制"
 description = "框选后按 F9 录制 GIF 或 MP4，视频可选录系统声音和麦克风"
-version = "0.1.0"
+version = "0.1.1"
 executable = "plugins/recording/target/debug/st-recording.exe"
 
 [[plugins]]

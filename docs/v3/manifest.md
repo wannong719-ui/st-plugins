@@ -23,6 +23,8 @@
 
 ## 输入与入口
 
+下表列出 API v3 定义的组合。开发本地扩展时，请先核对[当前可用的入口和结果](README.md#本地导入支持范围)。例如，协议定义了 `image → url`，当前 ST 导入本地包时会拒绝这个组合。
+
 | 模式 | input | 允许的 entrypoints | output |
 |---|---|---|---|
 | once | image | screenshot、pin、history、image-file、hotkey | text、image、url、file、none |
@@ -48,7 +50,7 @@ screenshot 在 interactive 下只取桌面物理坐标，单次模式下取框�
 
 ### 图片实时预览
 
-开发版的本地 `image → image` 插件可以在需要临时编辑的字段上声明 `"preview":true`，见[图片翻转](../../examples/image-to-image/manifest.json)。至少声明一项时，ST 在用户主动使用插件后打开通用图片编辑器，按字段顺序显示侧栏。未声明时保留原有的结果预览和重新生成流程。
+本地导入或开发调试的离线 `image → image` 插件可以在需要临时编辑的字段上声明 `"preview":true`，见[图片翻转](../../examples/image-to-image/manifest.json)。至少声明一项时，ST 在用户主动使用插件后打开通用图片编辑器，按字段顺序显示侧栏。未声明时保留原有的结果预览和重新生成流程。
 
 - 仅适用于 `mode=once`、`network=false`。支持 `text`、`choice`、`toggle`，可复用 `choices` 和 `show_when`。`secret`、`url`、`fetch` 和 `variation` 不参与实时编辑。
 - 每次处理都使用原图和当前参数，插件应避免写文件等副作用。只有最新结果可以复制、保存和贴图。更改参数不会修改默认设置，点击「设为默认」只保存当前可见的预览字段，保留其他已保存值。

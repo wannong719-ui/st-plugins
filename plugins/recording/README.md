@@ -50,6 +50,7 @@
 ```powershell
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked silent_movies_preserve_last_frame -- --ignored --nocapture
 cargo test --locked synthetic_movies -- --ignored --nocapture
 cargo test --locked play_local_movie -- --ignored --nocapture
 cargo test --locked loopback_format -- --ignored
