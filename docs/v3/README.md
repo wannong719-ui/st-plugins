@@ -1,8 +1,8 @@
 # ST 插件开发指南 · API v3
 
-**ST v0.6.0 只支持 API v3。** 官方和第三方插件都必须声明整数 `api_version: 3`，并使用同一套消息格式。没有旧协议适配器，也不会在调用失败后尝试旧入口。
+官方和第三方插件都必须声明整数 `api_version: 3`，并使用同一套消息格式。开发前请核对[本地导入支持范围](#本地导入支持范围)。协议中还包含官方扩展使用的能力和待实现的结果类型。
 
-正式版 ST v0.6.0 支持四个官方识别和翻译插件。ST v0.6.1 增加了图片结果预览，可用[添加水印](../../plugins/watermark/src/main.rs)联调。ST v0.7.0 起支持官方交互插件，第三方导入、文件字段和链接结果仍是协议设计。以下示例可以独立运行，不需要安装 ST，不会读取剪贴板、截取屏幕或上传数据。迁移要求见[官方插件迁移](migration.md)。
+在「设置 → 扩展管理」点击右上角的「⋯」，可以导入本地扩展、查看扩展开发文档或打开扩展目录。早期版本没有这个菜单。下方三个示例可以独立运行，无需安装 ST，也不会读取剪贴板、截取屏幕或上传数据。官方插件的迁移要求见[迁移说明](migration.md)。
 
 要做一个插件，先选一种输入和一种结果。一个包提供一个操作，作者可以用任何能编译为独立 Windows x64 EXE、能读写二进制标准流的语言。ST 管理入口、设置、启动、结果展示和退出。开发者维护自己的业务、安装包和发布渠道。
 
@@ -11,8 +11,28 @@
 | 处理选中的文字 | text → text | [问候示例](../../examples/hello-world/main.rs) |
 | 从图片获取信息 | image → text | [读取图片宽高](../../examples/image-to-text/main.rs) |
 | 添加水印或修改图片 | image → image | [翻转图片并报告进度](../../examples/image-to-image/main.rs) |
-| 上传图片并返回链接 | image → url | [消息示例](protocol.md#链接结果) |
+| 上传图片并返回链接 | image → url | [消息示例](protocol.md#链接结果)，暂未开放 |
 | 长截图、GIF 和 MP4 录屏 | region → file | [交互会话与模拟示例](interactive.md)，仅限指定官方插件 |
+
+## 打包并运行第一个本地扩展
+
+以「图片尺寸」为例。在 Windows x64 上安装支持 Rust 2024 的稳定工具链和 PowerShell 7.4 或更高版本。进入 `st-plugins` 仓库根目录，运行以下命令。
+
+```powershell
+cargo build --locked --manifest-path ./examples/Cargo.toml --bin image-to-text
+./examples/New-LocalPlugin.ps1 -Manifest ./examples/image-to-text/manifest.json -Executable ./examples/target/debug/image-to-text.exe -OutputDirectory ./examples/target/packages
+```
+
+1. 以普通用户身份启动 ST。在「设置 → 扩展管理」点击右上角的「⋯ → 导入本地扩展…」，选择 `examples\target\packages\example.image-to-text-1.0.0.stplugin`。核对脚本输出的 SHA-256，确认导入。
+2. 找到带「本地」标签的「图片尺寸」，手动启用。从「⋯ → 从图片运行…」选一张图片，检查返回的宽高。也可以按 F1 框选后从工具栏运行。
+3. 换成自己的 [manifest.json](../../examples/image-to-text/manifest.json) 和独立的 Windows x64 EXE。将 ID 改为自己的标识，例如 `alice.image-size`，两段均以小写英文字母开头，仅使用小写英文字母、数字和短横线。保留 `st.*` 给官方。目标程序接收 `--st-v3`，通过标准输入和标准输出交换[二进制消息](protocol.md)。打包时脚本计算程序摘要，不运行 EXE。
+4. 将生成的包和整包 SHA-256 提供给用户。更新时保持 ID 不变、提高版本号。用户需要重新确认、启用和配置。包内不要放真实密钥。安装和信任边界见[安装包与安全](security.md)。
+
+### 本地导入支持范围
+
+只支持 `mode = once`。图片输入至少要声明 `screenshot` 或 `image-file`，输出为 `text` 或 `image`。文字输入使用 `text-result`，输出为 `text`。启用文字扩展后，用 F7 识别文字，选中文字并打开「扩展」菜单。若未选中，ST 会先询问是否使用全文。
+
+本地扩展暂不提供贴图、历史和独立快捷键入口，也不支持文件字段、链接结果、后台测试、动态获取选项、交互采集和 OCR 引擎。图标会校验，列表使用 ST 通用图标。联网扩展不可开启实时图片预览，运行前会再次询问用户。
 
 ## 快速验证
 
@@ -31,7 +51,7 @@ cargo test --manifest-path examples/Cargo.toml --locked --test protocol utf8_tex
 
 ## 开发自己的单次插件
 
-1. 选一个示例，复制其 [manifest.json](../../examples/image-to-image/manifest.json)。更换作者、ID、名称、版本、入口和数据类型。官方插件从 ST v0.6.0 接入，第三方导入尚未开放。
+1. 选一个示例，复制其 [manifest.json](../../examples/image-to-image/manifest.json)。更换作者、ID、名称、版本、入口和数据类型。上面的本地导入支持范围列出了当前可用的组合。
 2. 按[清单规则](manifest.md)声明设置。地址、密钥、文件等由用户提供，禁止把真实密钥放在示例或安装包内。
 3. 实现 [plugin.exe --st-v3](protocol.md)，从标准输入读取一条请求，返回零到多条进度和恰好一条最终消息，然后退出。Rust 示例共用[消息读写代码](../../examples/src/lib.rs)，无须将其作为运行时依赖。
 4. 用 [JSON Schema](manifest.schema.json) 检查必填字段和结构，另按[安装与安全](security.md)核对文件内容、来源和语义。结构校验不验证发布者身份。可在仓库根目录检查自己的第三方开发清单。

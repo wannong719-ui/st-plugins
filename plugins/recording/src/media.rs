@@ -258,6 +258,18 @@ fn nv12(src: &[u8], w: usize, h: usize, dst: &mut [u8]) {
     }
 }
 
+// A silent MP4 may round its duration down to a whole millisecond. MF can
+// reject the final tick even though the last video sample is still readable.
+// Back up the seek only; frame selection must still use the original time.
+fn seek_frame(at: i64, mut seek: impl FnMut(i64) -> Result<()>) -> Result<()> {
+    match seek(at) {
+        Err(e) if e.code() == MF_E_INVALID_POSITION && at > 0 => {
+            seek((at - crate::record::SECOND / 1000).max(0))
+        }
+        result => result,
+    }
+}
+
 // Decode the paused presentation timestamp at source resolution. Never sample
 // the preview window, which may be scaled, occluded or on another monitor.
 pub fn frame(path: &Path, at: i64, area: crate::Area) -> Result<Vec<u8>> {
@@ -273,7 +285,9 @@ pub fn frame(path: &Path, at: i64, area: crate::Area) -> Result<Vec<u8>> {
         ty.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
         ty.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
         reader.SetCurrentMediaType(stream, None, &ty)?;
-        reader.SetCurrentPosition(&GUID::zeroed(), &crate::preview::timestamp(at))?;
+        seek_frame(at, |pos| {
+            reader.SetCurrentPosition(&GUID::zeroed(), &crate::preview::timestamp(pos))
+        })?;
         // A seek may return the preceding keyframe. Advance to the sample
         // containing the requested time, including variable frame durations.
         let mut selected = None;
@@ -353,6 +367,30 @@ pub fn frame(path: &Path, at: i64, area: crate::Area) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
     #[test]
+    fn seek_retries_only_invalid_positions_once_and_never_before_zero() {
+        use windows::{Win32::Foundation::E_FAIL, core::Error};
+        for (at, code, expected) in [
+            (
+                19_999_999,
+                MF_E_INVALID_POSITION,
+                vec![19_999_999, 19_989_999],
+            ),
+            (1, MF_E_INVALID_POSITION, vec![1, 0]),
+            (0, MF_E_INVALID_POSITION, vec![0]),
+            (20_000, E_FAIL, vec![20_000]),
+        ] {
+            let mut calls = Vec::new();
+            let err = seek_frame(at, |pos| {
+                calls.push(pos);
+                Err(Error::from_hresult(code))
+            })
+            .unwrap_err();
+            assert_eq!(err.code(), code);
+            assert_eq!(calls, expected);
+        }
+    }
+
+    #[test]
     fn odd_selection_is_padded_without_sampling_the_desktop() {
         let mut yuv = [0; 6];
         nv12(&[0, 0, 255, 255], 1, 1, &mut yuv);
@@ -362,6 +400,17 @@ mod tests {
     #[test]
     #[ignore = "requires Windows Media Foundation codecs"]
     fn synthetic_movies() -> Result<()> {
+        check_movies(&std::env::current_dir()?.join("target"), true)
+    }
+
+    #[test]
+    #[ignore = "requires Windows Media Foundation codecs"]
+    fn silent_movies_preserve_last_frame() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        check_movies(dir.path(), false)
+    }
+
+    fn check_movies(dir: &Path, audio: bool) -> Result<()> {
         let _apt = Apartment::new(COINIT_MULTITHREADED)?;
         let _mf = Foundation::new()?;
         let supported = hevc_available();
@@ -372,12 +421,8 @@ mod tests {
             }
             let mut options = Options::from_settings(&Default::default());
             options.hevc = hevc;
-            options.system = true;
-            let path = std::env::current_dir()?.join(if hevc {
-                "target/hevc.mp4"
-            } else {
-                "target/avc.mp4"
-            });
+            options.system = audio;
+            let path = dir.join(if hevc { "hevc.mp4" } else { "avc.mp4" });
             let video = Mp4::new(&path, 641, 359, options)?;
             for n in 0..60i64 {
                 let mut pixels = vec![0; 641 * 359 * 4];
@@ -398,6 +443,9 @@ mod tests {
                     n * 10_000_000 / 30,
                     (n + 1) * 10_000_000 / 30 - n * 10_000_000 / 30,
                 )?;
+                if !audio {
+                    continue;
+                }
                 let samples: Vec<_> = (n * 1600..(n + 1) * 1600)
                     .flat_map(|i| {
                         [(4000. * (i as f32 * 440. * std::f32::consts::TAU / 48000.).sin()) as i16;
@@ -431,7 +479,8 @@ mod tests {
                     h: 359,
                 },
             )?;
-            assert!(last[4 * (641 * 100 + 590) + 2] > 180);
+            // Only the last frame's moving stripe reaches x=610.
+            assert!(last[4 * (641 * 100 + 610) + 2] > 180);
         }
         Ok(())
     }

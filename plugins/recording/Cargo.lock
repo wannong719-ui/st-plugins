@@ -241,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "st-recording"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "st-capture-tools",
