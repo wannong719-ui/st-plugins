@@ -95,3 +95,18 @@ name = "屏幕录制"
 description = "框选后按 F9 录制 GIF 或 MP4，视频可选录系统声音和麦克风"
 version = "0.1.0"
 executable = "plugins/recording/target/debug/st-recording.exe"
+
+[[plugins]]
+api_version = 3
+id = "st.scroll"
+category = "extension"
+icon = "extension"
+default_enabled = true
+mode = "interactive"
+input = "region"
+output = "file"
+permissions = ["screen_capture", "own_window", "save_file"]
+name = "长截图"
+description = "框选后按 F8，上下滚动自动拼接，固定顶栏和输入框只保留一次"
+version = "0.1.0"
+executable = "plugins/scroll/target/debug/st-scroll.exe"

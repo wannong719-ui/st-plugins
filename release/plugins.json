@@ -73,5 +73,16 @@
     "default_enabled": true,
     "mode": "interactive",
     "output": "file"
+  },
+  "scroll": {
+    "name": "长截图",
+    "description": "框选后按 F8，上下滚动自动拼接，固定顶栏和输入框只保留一次",
+    "api_version": 3,
+    "min_st_version": "0.7.0",
+    "category": "extension",
+    "icon": "extension",
+    "default_enabled": true,
+    "mode": "interactive",
+    "output": "file"
   }
 }
