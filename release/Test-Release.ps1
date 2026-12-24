@@ -198,6 +198,11 @@ try {
     Update-TestCatalog 'recording-v0.1.0' $file
     if ((Get-Content -Raw "$checkout/v3.3/index.json" | ConvertFrom-Json).plugins.Count -ne 8 -or
         $previous -ne (Get-FileHash "$checkout/v3.2/index.json").Hash) { throw '交互目录隔离失败' }
+    $scroll = New-TestRelease 'scroll-v0.1.0'
+    Update-TestCatalog 'scroll-v0.1.0' $scroll
+    if ((Get-Content -Raw "$checkout/v3.3/index.json" | ConvertFrom-Json).plugins.Count -ne 9 -or
+        $previous -ne (Get-FileHash "$checkout/v3.2/index.json").Hash) { throw '长截图目录隔离失败' }
+    & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$checkout/v3.3" -PublicKey $pub -PackagePath $scroll
     $next = New-TestRelease 'textpick-v0.2.0'
     Update-TestCatalog 'textpick-v0.2.0' $next
     & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$checkout/v3.3" -PublicKey $pub -PackagePath $file
