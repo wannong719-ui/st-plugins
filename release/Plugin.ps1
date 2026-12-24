@@ -8,7 +8,7 @@ function Get-PluginDefinitions {
         $p = $plugins[$slug]
         if ($slug -cin 'recording','scroll') {
             if ($p.mode -cne 'interactive' -or $p.output -cne 'file' -or $p.category -cne 'extension' -or
-                [version]$p.min_st_version -lt [version]'0.6.5') { throw "交互插件配置无效：$slug" }
+                [version]$p.min_st_version -lt [version]'0.7.0') { throw "交互插件配置无效：$slug" }
         } elseif ($p.Contains('mode') -and $p.mode -cne 'once') { throw "插件模式无效：$slug" }
         elseif ($p.Contains('output') -and ($p.output -cne 'image' -or $p.category -cne 'extension' -or
             [version]$p.min_st_version -lt [version]'0.6.1')) { throw "图片插件配置无效：$slug" }
@@ -63,7 +63,7 @@ function Get-PluginRelease([string]$Tag) {
     $schema = "$PSScriptRoot/../plugins/$slug/settings.json"
     if (Test-Path -LiteralPath $schema) {
         $release.Manifest.settings = Get-Content -Raw -Encoding utf8 -LiteralPath $schema | ConvertFrom-Json
-    } elseif ($slug -cin 'translate','textpick','watermark') { throw "缺少插件设置：$slug" }
+    } elseif ($slug -cin 'translate','textpick','watermark','recording') { throw "缺少插件设置：$slug" }
     return $release
 }
 

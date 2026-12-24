@@ -62,5 +62,16 @@
     "icon": "extension",
     "default_enabled": true,
     "output": "image"
+  },
+  "recording": {
+    "name": "屏幕录制",
+    "description": "框选后按 F9 录制 GIF 或 MP4，视频可选录系统声音和麦克风",
+    "api_version": 3,
+    "min_st_version": "0.7.0",
+    "category": "extension",
+    "icon": "extension",
+    "default_enabled": true,
+    "mode": "interactive",
+    "output": "file"
   }
 }

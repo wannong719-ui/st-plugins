@@ -79,3 +79,19 @@ name = "水印"
 description = "添加文字水印、嵌入或提取隐藏水印，支持截图时自动添加"
 version = "0.1.1"
 executable = "plugins/watermark/target/debug/st-watermark.exe"
+
+[[plugins]]
+api_version = 3
+id = "st.recording"
+category = "extension"
+icon = "extension"
+default_enabled = true
+mode = "interactive"
+input = "region"
+output = "file"
+permissions = ["screen_capture", "own_window", "save_file"]
+settings = "plugins/recording/settings.json"
+name = "屏幕录制"
+description = "框选后按 F9 录制 GIF 或 MP4，视频可选录系统声音和麦克风"
+version = "0.1.0"
+executable = "plugins/recording/target/debug/st-recording.exe"

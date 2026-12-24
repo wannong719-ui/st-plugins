@@ -5,7 +5,7 @@ use image::{
 };
 use std::io::Write;
 
-pub fn encoder(writer: impl Write) -> ImageResult<GifEncoder<impl Write>> {
+pub fn encoder<W: Write>(writer: W) -> ImageResult<GifEncoder<W>> {
     let mut encoder = GifEncoder::new_with_speed(writer, 20);
     encoder.set_repeat(Repeat::Infinite)?;
     Ok(encoder)

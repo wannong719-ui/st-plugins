@@ -5,7 +5,7 @@
   "name": "录屏协议测试",
   "description": "模拟会话，不采集屏幕、不保存文件",
   "version": "0.1.0",
-  "min_st_version": "0.6.5",
+  "min_st_version": "0.7.0",
   "platform": "windows-x86_64",
   "author": "ST",
   "mode": "interactive",

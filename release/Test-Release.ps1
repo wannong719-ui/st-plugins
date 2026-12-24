@@ -192,27 +192,10 @@ try {
         throw '三档 OCR 目录兼容测试失败'
     }
     $previous = (Get-FileHash "$checkout/v3.2/index.json").Hash
-    # Supply a temporary registry so the real release path can be exercised
-    # without registering or distributing a placeholder plugin.
-    $fixture = "$root/fixture"
-    $null = New-Item -ItemType Directory "$fixture/release","$fixture/docs/v3"
-    Copy-Item -LiteralPath "$PSScriptRoot/Plugin.ps1","$PSScriptRoot/Update-Catalog.ps1" -Destination "$fixture/release"
-    Copy-Item -LiteralPath "$PSScriptRoot/../Test-Catalog.ps1" -Destination $fixture
-    Copy-Item -LiteralPath "$PSScriptRoot/../docs/v3/manifest.schema.json" -Destination "$fixture/docs/v3"
-    $sample = [pscustomobject]@{
-        File = 'recording-0.1.0.stplugin'
-        Manifest = Get-Content -Raw "$PSScriptRoot/../plugins/common/protocol/examples/manifest.json" | ConvertFrom-Json -AsHashtable
-    }
-    $sample.Manifest.builtin_icon = 'extension'
-    $sample.Manifest.default_enabled = $true
-    $definition = @{} + $sample.Manifest
-    $definition.icon = 'extension'
-    @{recording=$definition} | ConvertTo-Json -Depth 10 | Set-Content "$fixture/release/plugins.json"
-    $file = New-PluginPackage $sample "$env:SystemRoot/System32/whoami.exe" $root $signing
-    $item = Read-PluginPackage $sample $file $pub
+    $file = New-TestRelease 'recording-v0.1.0'
+    $item = Read-PluginPackage (Get-PluginRelease 'recording-v0.1.0') $file $pub
     Assert-Rejected { Merge-PluginCatalog $item $checkout $signing $pub -Channel 'v3.2' } 'v3.3'
-    Set-TestKey
-    & "$fixture/release/Update-Catalog.ps1" -Tag 'recording-v0.1.0' -Package $file -Checkout $checkout -PublicKey $pub
+    Update-TestCatalog 'recording-v0.1.0' $file
     if ((Get-Content -Raw "$checkout/v3.3/index.json" | ConvertFrom-Json).plugins.Count -ne 8 -or
         $previous -ne (Get-FileHash "$checkout/v3.2/index.json").Hash) { throw '交互目录隔离失败' }
     $next = New-TestRelease 'textpick-v0.2.0'

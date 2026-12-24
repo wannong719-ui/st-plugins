@@ -33,7 +33,7 @@ function Assert-V3Manifest($Manifest) {
         throw '需要 API v3 插件清单'
     }
     if ($Manifest.mode -ceq 'interactive') {
-        if ($Manifest.id -cnotin 'st.recording','st.scroll' -or [version]$Manifest.min_st_version -lt [version]'0.6.5' -or
+        if ($Manifest.id -cnotin 'st.recording','st.scroll' -or [version]$Manifest.min_st_version -lt [version]'0.7.0' -or
             !(Test-Json -Json ($Manifest | ConvertTo-Json -Depth 16 -Compress) -SchemaFile "$PSScriptRoot/docs/v3/manifest.schema.json" -ErrorAction SilentlyContinue)) {
             throw '交互插件清单无效'
         }
