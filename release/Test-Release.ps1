@@ -191,8 +191,16 @@ try {
         (Get-Content -Raw "$checkout/v3/index.json").Contains('st.paddleocr-medium')) {
         throw '三档 OCR 目录兼容测试失败'
     }
+    $previous = (Get-FileHash "$checkout/v3.2/index.json").Hash
+    $file = New-TestRelease 'recording-v0.1.0'
+    $item = Read-PluginPackage (Get-PluginRelease 'recording-v0.1.0') $file $pub
+    Assert-Rejected { Merge-PluginCatalog $item $checkout $signing $pub -Channel 'v3.2' } 'v3.3'
+    Update-TestCatalog 'recording-v0.1.0' $file
+    if ((Get-Content -Raw "$checkout/v3.3/index.json" | ConvertFrom-Json).plugins.Count -ne 8 -or
+        $previous -ne (Get-FileHash "$checkout/v3.2/index.json").Hash) { throw '交互目录隔离失败' }
     $next = New-TestRelease 'textpick-v0.2.0'
     Update-TestCatalog 'textpick-v0.2.0' $next
+    & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$checkout/v3.3" -PublicKey $pub -PackagePath $file
     Assert-Rejected { Update-TestCatalog $tag $package } '禁止回退'
     $item = Read-PluginPackage (Get-PluginRelease 'textpick-v0.2.0') $next $pub
     $item.sha256 = '0' * 64

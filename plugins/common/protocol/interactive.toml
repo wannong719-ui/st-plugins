@@ -1,0 +1,13 @@
+# Protocol smoke test only. Never include this example in the plugin registry.
+[[plugins]]
+api_version = 3
+id = "st.recording"
+name = "录屏协议测试"
+description = "模拟 25 秒会话，可从托盘停止或取消。不会采集、写文件或联网"
+category = "extension"
+version = "0.1.0"
+mode = "interactive"
+input = "region"
+output = "file"
+permissions = ["screen_capture", "own_window", "save_file"]
+executable = "target/debug/examples/session.exe"

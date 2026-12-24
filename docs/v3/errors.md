@@ -1,6 +1,6 @@
 # 错误码与取消
 
-[开发指南](README.md) · [单次协议](protocol.md) · [会话扩展](sessions.md)
+[开发指南](README.md) · [单次协议](protocol.md) · [交互会话](interactive.md)
 
 插件可在最终消息中写入 type 为 error 的头，bytes 为 0。code 为 1 至 48 个大写 ASCII 字母、数字或下划线，以字母开头。message 为 1 至 100 个字符的单行非空提示，不含控制字符、密钥、请求内容或接口原始响应。retryable 是布尔值，只建议宿主展示“重试”。未知代码按通用失败处理，不改变安全策略。
 

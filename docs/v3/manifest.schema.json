@@ -54,10 +54,10 @@
       "const": "icon.png"
     },
     "mode": {
-      "enum": ["once", "session"]
+      "enum": ["once", "session", "interactive"]
     },
     "input": {
-      "enum": ["image", "text", "frames"]
+      "enum": ["image", "text", "frames", "region"]
     },
     "output": {
       "enum": ["image", "text", "url", "file", "none"]
@@ -71,6 +71,7 @@
         "enum": ["screenshot", "pin", "history", "text-result", "image-file", "hotkey"]
       }
     },
+    "permissions": { "const": ["screen_capture", "own_window", "save_file"] },
     "network": {
       "type": "boolean"
     },
@@ -112,6 +113,26 @@
     }
   },
   "allOf": [
+    {
+      "if": { "properties": { "mode": { "const": "interactive" } } },
+      "then": {
+        "required": ["permissions", "category"],
+        "properties": {
+          "id": { "enum": ["st.recording", "st.scroll"] }, "category": { "const": "extension" },
+          "homepage": false, "icon": false, "icon_sha256": false,
+          "input": { "const": "region" }, "output": { "const": "file" },
+          "entrypoints": { "const": ["screenshot"] }, "network": { "const": false },
+          "settings": { "properties": {
+            "test": { "const": false },
+            "fields": { "items": { "properties": { "fetch": { "const": false } } } }
+          } }
+        }
+      },
+      "else": { "properties": {
+        "permissions": false, "input": { "not": { "const": "region" } },
+        "id": { "not": { "enum": ["st.recording", "st.scroll"] } }
+      } }
+    },
     {
       "if": { "required": ["settings"], "properties": { "settings": { "properties": { "fields": {
         "contains": { "required": ["preview"], "properties": { "preview": { "const": true } } }
@@ -169,7 +190,7 @@
       "else": {
         "properties": {
           "input": {
-            "enum": ["image", "text"]
+            "enum": ["image", "text", "region"]
           }
         }
       }

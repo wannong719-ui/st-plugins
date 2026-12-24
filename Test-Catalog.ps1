@@ -28,11 +28,20 @@ function Read-PluginEntry($Archive, [string]$Name, [int]$Limit) {
 function Assert-V3Manifest($Manifest) {
     if ($Manifest.api_version -isnot [long] -or $Manifest.api_version -ne 3 -or
         $Manifest.PSObject.Properties.Name -ccontains 'action' -or
-        $Manifest.mode -cne 'once' -or $Manifest.output -cnotin 'text','image' -or
-        ($Manifest.output -ceq 'image' -and ($Manifest.input -cne 'image' -or $Manifest.network -or
-         $Manifest.category -cne 'extension' -or [version]$Manifest.min_st_version -lt [version]'0.6.1')) -or
-        $Manifest.input -cnotin 'image','text' -or $Manifest.network -isnot [bool] -or
+        $Manifest.network -isnot [bool] -or
         $Manifest.platform -cne 'windows-x86_64' -or $Manifest.executable_sha256 -cnotmatch '^[0-9a-f]{64}$') {
+        throw '需要 API v3 插件清单'
+    }
+    if ($Manifest.mode -ceq 'interactive') {
+        if ($Manifest.id -cnotin 'st.recording','st.scroll' -or [version]$Manifest.min_st_version -lt [version]'0.7.0' -or
+            !(Test-Json -Json ($Manifest | ConvertTo-Json -Depth 16 -Compress) -SchemaFile "$PSScriptRoot/docs/v3/manifest.schema.json" -ErrorAction SilentlyContinue)) {
+            throw '交互插件清单无效'
+        }
+    } elseif ($Manifest.mode -cne 'once' -or $Manifest.id -cin 'st.recording','st.scroll' -or
+        $Manifest.PSObject.Properties.Name -ccontains 'permissions' -or
+        $Manifest.output -cnotin 'text','image' -or $Manifest.input -cnotin 'image','text' -or
+        ($Manifest.output -ceq 'image' -and ($Manifest.input -cne 'image' -or $Manifest.network -or
+         $Manifest.category -cne 'extension' -or [version]$Manifest.min_st_version -lt [version]'0.6.1'))) {
         throw '需要 API v3 插件清单'
     }
 }

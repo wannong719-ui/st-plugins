@@ -1,4 +1,5 @@
-//! Small, one-shot v3 codec. No installation or trust decisions here.
+//! API v3 codecs. No installation or trust decisions here.
+pub mod interactive;
 use serde::{Deserialize, Deserializer, de};
 use serde_json::{Value, json};
 use std::{

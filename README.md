@@ -1,12 +1,16 @@
 # ST 插件
 
-本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`catalog` 分支的 `v3.2/`、`v3.1/` 和 `v3/` 保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
+本仓库用于开发和分发 [ST 截图工具](https://github.com/wannong719-ui/st) 的 Windows x64 插件。`plugins/` 保存插件源码，`catalog` 分支的 `v3.3/`、`v3.2/`、`v3.1/` 和 `v3/` 保存签名目录，安装包通过 [GitHub Releases](https://github.com/wannong719-ui/st-plugins/releases) 发布。
 
 > 二维码识别 v2.0.0、截图取词 v0.2.0、AI 翻译 v0.2.0 和 PaddleOCR 极速版、标准版 v0.3.0 使用 [API v3](docs/v3/README.md)，要求 **ST v0.6.0 或更高版本**。高精度版需要支持新版目录的 ST v0.6.4 或更高版本。v0.5.5 及更早版本继续使用原有插件。详见[迁移说明](docs/v3/migration.md)。
 
 ## 安装与使用
 
 进入「扩展管理」或「图文识别」时，ST 会刷新签名目录。安装后即使 GitHub 不可用或目录缓存损坏，仍可从本地加载已签名的 v3 包。旧包在新版 ST 中需要重新下载，原设置、排序及引擎偏好保留。管理员模式下，签名插件由同一账户的普通权限进程运行。
+
+## 屏幕录制
+
+`st.recording` v0.1.0 面向 ST v0.7.0 及以上版本，可在「设置 → 扩展管理」中下载安装。框选后按 **F9**，在浮动栏中选择 MP4 或 GIF，再点最右侧的红色圆圈开始录制。插件仅在本机采集。视频可选录系统声音和麦克风，默认均关闭。停止后预览并另存为。详见[使用与验证说明](plugins/recording/README.md)。
 
 ## PaddleOCR
 
@@ -69,7 +73,7 @@ ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件�
 - 在「扩展管理 → 水印 → ⋯ → 提取隐藏水印…」选择图片。预览里的「提取原图水印」也只检查输入原图。提取成功会打开黑白图案，可复制、保存或贴图。早期开发版只嵌入了文字，这些图片仍可提取文字。隐藏水印没有加密，不能作为来源证明。建议保存为 PNG。JPEG 压缩、裁剪、缩放和重新截图都可能导致无法提取。图案过大时会降低嵌入的位图分辨率，提取时仍按原来的尺寸和位置展示。面积或不透明区域不足时请缩短文字或扩大选区。
 - 水印插件离线运行，不读取源文件路径。普通权限下进程按需启动，空闲约 30 秒退出。管理员模式仍通过普通用户代理单次调用。主程序仅缓存最近一份符合大小限制的明水印图层，插件在进程内复用最近一份压缩图案。
 
-水印使用 v3 的 `output = "image"`。支持高精度版的 ST 读取 `catalog/v3.2` 完整签名目录。旧版 ST 继续读取 `catalog/v3.1`，其中不收录超过 64 MiB 的高精度版。`catalog/v3` 保留给 ST v0.6.0，仅收录文字输出插件。
+水印使用 v3 的 `output = "image"`。ST v0.7.0 起读取 `catalog/v3.3`，支持[屏幕选区会话](docs/v3/interactive.md)。ST v0.6.4 读取 `catalog/v3.2`，不含交互插件。旧版 ST 继续读取 `catalog/v3.1`，其中不收录超过 64 MiB 的高精度版。`catalog/v3` 保留给 ST v0.6.0，仅收录文字输出插件。
 
 ## 本地调试
 
@@ -77,10 +81,10 @@ ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件�
 
 | 命令 | 用途 |
 | --- | --- |
-| `.\Dev.ps1` | 编译二维码、截图取词、PaddleOCR、翻译和水印插件并启动 ST Dev。请先退出已运行的 ST Dev，Beta 和正式版可以继续运行 |
+| `.\Dev.ps1` | 编译二维码、截图取词、PaddleOCR、翻译、水印和屏幕录制插件并启动 ST Dev。请先退出已运行的 ST Dev，Beta 和正式版可以继续运行 |
 | `.\Dev.ps1 -NoHotkeys` | 启动 ST Dev，本次不注册全局快捷键。可从托盘截图或使用「⋯ → 从图片运行…」 |
 | `.\Dev.ps1 -BuildOnly` | 仅重新编译本地插件。可在另一个终端运行，下一次调用立即生效 |
-| `.\Dev.ps1 -Test` | 运行引擎、截图取词、模拟图片翻译、水印和二维码联调和扩展管理测试。无需退出 ST，也无需密钥 |
+| `.\Dev.ps1 -Test` | 运行插件单元测试和 ST 联调，覆盖录屏逻辑与扩展管理，不采集桌面或声音。无需退出 ST，也无需密钥 |
 
 启动后在「扩展管理」中选择「⋯ → 从图片运行…」，或按 Ctrl+Shift+F1 框选二维码后点击工具栏图标。调试信息写入标准错误流即可在启动终端查看。要在算法中长时间停留，可在 IDE 里调试 `reads_generated_qr` 单元测试。
 
@@ -92,7 +96,7 @@ ST 用 Windows DPAPI 加密保存配置。Dev、Beta、正式版和本地插件�
 
 - `dev.toml` 必填 `api_version = 3`。需要设置页时指定相对路径，例如 `settings = "plugins/translate/settings.json"`。发布工具把设置声明写入签名清单，打开设置不运行插件。
 - `category` 为 `extension` 时进入扩展管理，`ocr` 进入图文识别。`icon` 在签名清单中对应 `builtin_icon`。`default_enabled` 仅应用于新安装。
-- 官方包使用 `st.*`，完整目录文件为 `v3.2/index.json` 和 `v3.2/index.sig`。每个 ID 仅出现一次。独立开发示例、配置和消息格式见 [API v3 开发指南](docs/v3/README.md)。
+- 官方包使用 `st.*`，完整目录文件为 `v3.3/index.json` 和 `v3.3/index.sig`。每个 ID 仅出现一次。独立开发示例、配置和消息格式见 [API v3 开发指南](docs/v3/README.md)。
 
 ## 维护与发布
 
@@ -153,3 +157,7 @@ $runId = Read-Host '输入 Plugin release 运行编号'
 PaddleOCR 插件的 EXE 内置两份模型、识别字典和 ONNX Runtime。首次编译由 [build.rs](plugins/paddleocr/build.rs) 使用系统 curl 从 [RapidOCR v3.10.0](https://www.modelscope.cn/models/RapidAI/RapidOCR/files?Revision=v3.10.0) 获取三档共六份 ONNX 文件，校验 SHA-256 后缓存到 `plugins/paddleocr/target/paddle/`。也可提前放入校验值匹配的 `PP-OCRv6_{det,rec}_{tiny,small,medium}.onnx` 文件。三个可执行文件各自只包含对应档位的一对模型。ort-sys 首次构建另需下载静态推理库。第三方许可见 [说明文件](plugins/paddleocr/THIRD-PARTY-NOTICES.txt) 或运行 `st-paddleocr.exe --licenses`。
 
 运行使用 CPU，无需另放模型或 onnxruntime.dll。当前 Windows x64 构建依赖系统 DirectML、DXCore 和 Microsoft Visual C++ 2015–2022 x64 运行库。若系统缺少必需的 DLL，PaddleOCR 无法启动，ST 可按设置回退到系统识别。
+
+## 开源许可
+
+本仓库的 ST 插件源代码、公共协议库和示例采用 [Apache License 2.0](LICENSE)。第三方依赖、模型及运行库各自遵循原有许可，详见 [PaddleOCR 第三方声明](plugins/paddleocr/THIRD-PARTY-NOTICES.txt)。

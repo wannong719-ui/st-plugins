@@ -147,3 +147,29 @@ foreach ($case in $cases.GetEnumerator()) {
     }
 }
 Write-Output "Rejected $($cases.Count) invalid manifests."
+
+# The session example is an official-only fixture, never a third-party import.
+$session = Get-Content -Raw "$PSScriptRoot/../plugins/common/protocol/examples/manifest.json"
+if (!(Test-Json -Json $session -SchemaFile $schema) -or (Test-ExampleManifest $session)) {
+    throw 'Invalid interactive fixture or third-party admission'
+}
+$invalid = [ordered]@{
+    publisher = { $m.id = 'other.recording' }
+    reserved = { $m.id = 'st.qrcode' }
+    network = { $m.network = $true }
+    category = { $m.category = 'ocr' }
+    permissions = { $m.permissions += 'network' }
+    missing = { $m.Remove('permissions') }
+    entrypoint = { $m.entrypoints += 'history' }
+    input = { $m.input = 'frames' }
+    output = { $m.output = 'image' }
+    mode = { $m.mode = 'once' }
+}
+foreach ($case in $invalid.GetEnumerator()) {
+    $m = $session | ConvertFrom-Json -AsHashtable
+    & $case.Value
+    if (Test-Json -Json ($m | ConvertTo-Json -Depth 10 -Compress) -SchemaFile $schema -ErrorAction SilentlyContinue) {
+        throw "Unexpectedly accepted interactive $($case.Key)"
+    }
+}
+Write-Output "Rejected $($invalid.Count) invalid interactive manifests."

@@ -1,0 +1,14 @@
+{
+  "note": "录制前可在控制栏调整参数。GIF 不录声音，H.265 需硬件支持。",
+  "fields": [
+    {"key":"format","kind":"choice","label":"默认格式","choices":["上次选择","MP4","GIF"],"default":"上次选择","display":"buttons"},
+    {"key":"gif_fps","kind":"choice","label":"GIF 帧率","choices":["5","8","10","12","15","20"],"default":"12","display":"buttons"},
+    {"key":"codec","kind":"choice","label":"视频编码","choices":["H.264","H.265"],"default":"H.264","display":"buttons"},
+    {"key":"fps","kind":"choice","label":"视频帧率","choices":["15","24","30","60"],"default":"30","display":"buttons"},
+    {"key":"quality","kind":"choice","label":"视频画质","choices":["标准","高清","超清"],"default":"高清","display":"buttons"},
+    {"key":"system","kind":"toggle","label":"系统声音","default":"false","display":"inline"},
+    {"key":"mic","kind":"toggle","label":"麦克风","default":"false","display":"inline"},
+    {"key":"cursor","kind":"toggle","label":"录制鼠标","default":"true"},
+    {"key":"countdown","kind":"toggle","label":"倒计时 3 秒","default":"true"}
+  ]
+}

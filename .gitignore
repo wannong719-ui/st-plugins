@@ -6,6 +6,7 @@
 /plugins/*/target/
 /examples/target/
 /plugins/common/protocol/target/
+/plugins/common/capture/target/
 
 # Signing material
 *.dpapi
