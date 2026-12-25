@@ -6,7 +6,7 @@ function Get-PluginDefinitions {
     $plugins = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot/plugins.json" | ConvertFrom-Json -AsHashtable
     foreach ($slug in $plugins.psbase.Keys) {
         $p = $plugins[$slug]
-        if ($slug -cin 'recording','scroll') {
+        if ($p.capability -ceq 'interactive') {
             if ($p.mode -cne 'interactive' -or $p.output -cne 'file' -or $p.category -cne 'extension' -or
                 [version]$p.min_st_version -lt [version]'0.7.0') { throw "交互插件配置无效：$slug" }
         } elseif ($p.Contains('mode') -and $p.mode -cne 'once') { throw "插件模式无效：$slug" }
@@ -47,15 +47,15 @@ function Get-PluginRelease([string]$Tag) {
         File = "$slug-$version.stplugin"
         Manifest = [ordered]@{
             id = "st.$slug"; name = $p.name; description = $p.description; version = $version
-            api_version = $p.api_version; min_st_version = $p.min_st_version
+            api_version = $p.api_version; capability = $p.capability; min_st_version = $p.min_st_version
             category = $p.category; builtin_icon = $p.icon; default_enabled = $p.default_enabled
             platform = 'windows-x86_64'; author = 'ST'; mode = 'once'
-            input = $(if ($slug -ceq 'translate') { 'text' } else { 'image' })
-            output = $(if ($p.Contains('output')) { $p.output } else { 'text' }); network = ($slug -ceq 'translate')
-            entrypoints = @(if ($slug -ceq 'translate') { 'text-result' } else { 'screenshot' })
+            input = $(if ($p.capability -ceq 'translate') { 'text' } else { 'image' })
+            output = $(if ($p.Contains('output')) { $p.output } else { 'text' }); network = ($p.capability -ceq 'translate')
+            entrypoints = @(if ($p.capability -ceq 'translate') { 'text-result' } else { 'screenshot' })
         }
     }
-    if ($slug -cin 'recording','scroll') {
+    if ($p.capability -ceq 'interactive') {
         $release.Manifest.mode = 'interactive'
         $release.Manifest.input = 'region'
         $release.Manifest.permissions = @('screen_capture','own_window','save_file')
@@ -99,7 +99,7 @@ function Get-PluginSignature($Key, [byte[]]$Data) {
 }
 
 function New-PluginPackage($Release, [string]$Executable, [string]$Directory, $Key) {
-    if ($Release.Manifest.api_version -isnot [long] -or $Release.Manifest.api_version -ne 3) {
+    if (!$Release.Manifest.Contains('capability') -or $Release.Manifest.api_version -isnot [long] -or $Release.Manifest.api_version -ne 3) {
         throw '仅允许打包 API v3 插件'
     }
     $file = Get-Item -LiteralPath $Executable
@@ -140,11 +140,8 @@ function Read-PluginPackage($Release, [string]$Package, [string]$PublicKey) {
     return $item
 }
 
-function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey, [ValidateSet('v3','v3.1','v3.2','v3.3')]$Channel = 'v3') {
+function Merge-PluginCatalog($Item, [string]$Directory, $Key, [string]$PublicKey, [ValidateSet('v3.4')]$Channel = 'v3.4') {
     if ($Item.manifest.api_version -ne 3) { throw '仅接受 API v3' }
-    if ($Channel -eq 'v3' -and $Item.manifest.output -cne 'text') { throw '旧目录不能包含图片插件' }
-    if ($Channel -ne 'v3.3' -and $Item.manifest.mode -ceq 'interactive') { throw '交互插件需要 v3.3 目录' }
-    if ($Channel -notin 'v3.2','v3.3' -and $Item.manifest.id -ceq 'st.paddleocr-medium') { throw '高精度版需要 v3.2 目录' }
     $Directory = Join-Path $Directory $Channel
     $null = [IO.Directory]::CreateDirectory($Directory)
     $index = Join-Path $Directory 'index.json'

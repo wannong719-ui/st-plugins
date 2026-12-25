@@ -70,6 +70,7 @@ name = "图片翻转"
 description = "本地测试"
 version = "1.0.0"
 api_version = 3
+capability = "image"
 output = "image"
 executable = "debug/image-to-image.exe"
 settings = "$flip.json"

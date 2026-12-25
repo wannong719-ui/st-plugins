@@ -9,8 +9,13 @@ function Test-ExampleManifest([string]$Json) {
         return $false
     }
     $m = $Json | ConvertFrom-Json -AsHashtable
-    if ($m.id.StartsWith('st.') -or $m.mode -cne 'once' -or
+    if ($m.id.StartsWith('st.') -or $m.mode -cnotin 'once','interactive' -or
         [Text.Encoding]::UTF8.GetByteCount($Json) -gt 8192) { return $false }
+    if ($m.capability -ceq 'translate') {
+        foreach ($key in 'source','target') {
+            if (!($m.settings.fields | Where-Object { $_.key -ceq $key -and $_.kind -ceq 'choice' })) { return $false }
+        }
+    }
     $fields = @($m.settings.fields | Where-Object { $_ })
     if (@($fields | Select-Object -Skip 1 | Where-Object { $_.section }).Count -gt 1) {
         return $false
@@ -89,6 +94,11 @@ foreach ($name in 'hello-world', 'image-to-text', 'image-to-image') {
     Write-Output "OK $name"
 }
 
+foreach ($file in Get-ChildItem "$PSScriptRoot/providers/*.json") {
+    if (!(Test-ExampleManifest (Get-Content $file.FullName -Raw))) { throw "Invalid example manifest for $file" }
+    Write-Output "OK $($file.BaseName)"
+}
+
 # The same basic controls and validation rules work for a text result.
 $sample = $json | ConvertFrom-Json -AsHashtable
 $sample.output = 'text'
@@ -111,6 +121,7 @@ $cases = [ordered]@{
     officialDefaults = { $m.default_enabled = $true }
     officialIcon = { $m.builtin_icon = 'translate' }
     manualFetch = { $m.settings.fields[0].fetch = $true }
+    missingCapability = { $m.Remove("capability") }
     legacyV1 = { $m.api_version = 1 }
     legacyV2 = { $m.api_version = 2 }
     futureVersion = { $m.api_version = 4 }
@@ -148,14 +159,14 @@ foreach ($case in $cases.GetEnumerator()) {
 }
 Write-Output "Rejected $($cases.Count) invalid manifests."
 
-# The session example is an official-only fixture, never a third-party import.
+# Reserved IDs stay official. The same contract also accepts an independent local ID.
 $session = Get-Content -Raw "$PSScriptRoot/../plugins/common/protocol/examples/manifest.json"
 if (!(Test-Json -Json $session -SchemaFile $schema) -or (Test-ExampleManifest $session)) {
     throw 'Invalid interactive fixture or third-party admission'
 }
+if (!(Test-ExampleManifest ($session.Replace('st.recording','example.recording')))) { throw 'Local session rejected' }
 $invalid = [ordered]@{
-    publisher = { $m.id = 'other.recording' }
-    reserved = { $m.id = 'st.qrcode' }
+    capability = { $m.capability = 'image' }
     network = { $m.network = $true }
     category = { $m.category = 'ocr' }
     permissions = { $m.permissions += 'network' }

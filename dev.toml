@@ -2,6 +2,7 @@
 [[plugins]]
 api_version = 3
 id = "st.qrcode"
+capability = "image"
 category = "extension"
 icon = "qrcode"
 default_enabled = true
@@ -13,6 +14,7 @@ executable = "plugins/qrcode/target/debug/st-qrcode.exe"
 [[plugins]]
 api_version = 3
 id = "st.translate"
+capability = "translate"
 category = "extension"
 icon = "translate"
 default_enabled = true
@@ -25,18 +27,20 @@ executable = "plugins/translate/target/debug/st-translate.exe"
 [[plugins]]
 api_version = 3
 id = "st.textpick"
+capability = "textpick"
 category = "extension"
 icon = "textpick"
 default_enabled = true
 settings = "plugins/textpick/settings.json"
 name = "截图取词"
-description = "F6 在截图上拖选和复制文字，本机识别"
+description = "在截图上拖选和复制文字，本机识别"
 version = "0.2.0"
 executable = "plugins/textpick/target/debug/st-textpick.exe"
 
 [[plugins]]
 api_version = 3
 id = "st.paddleocr-tiny"
+capability = "ocr"
 category = "ocr"
 icon = "ocr"
 default_enabled = true
@@ -48,6 +52,7 @@ executable = "plugins/paddleocr/target/debug/st-paddleocr-tiny.exe"
 [[plugins]]
 api_version = 3
 id = "st.paddleocr"
+capability = "ocr"
 category = "ocr"
 icon = "ocr"
 default_enabled = true
@@ -59,6 +64,7 @@ executable = "plugins/paddleocr/target/debug/st-paddleocr.exe"
 [[plugins]]
 api_version = 3
 id = "st.paddleocr-medium"
+capability = "ocr"
 category = "ocr"
 icon = "ocr"
 default_enabled = true
@@ -70,6 +76,7 @@ executable = "plugins/paddleocr/target/debug/st-paddleocr-medium.exe"
 [[plugins]]
 api_version = 3
 id = "st.watermark"
+capability = "watermark"
 category = "extension"
 icon = "extension"
 output = "image"
@@ -83,6 +90,7 @@ executable = "plugins/watermark/target/debug/st-watermark.exe"
 [[plugins]]
 api_version = 3
 id = "st.recording"
+capability = "interactive"
 category = "extension"
 icon = "extension"
 default_enabled = true
@@ -92,13 +100,14 @@ output = "file"
 permissions = ["screen_capture", "own_window", "save_file"]
 settings = "plugins/recording/settings.json"
 name = "屏幕录制"
-description = "框选后按 F9 录制 GIF 或 MP4，视频可选录系统声音和麦克风"
+description = "框选后录制 GIF 或 MP4，视频可选录系统声音和麦克风"
 version = "0.1.1"
 executable = "plugins/recording/target/debug/st-recording.exe"
 
 [[plugins]]
 api_version = 3
 id = "st.scroll"
+capability = "interactive"
 category = "extension"
 icon = "extension"
 default_enabled = true
@@ -107,6 +116,6 @@ input = "region"
 output = "file"
 permissions = ["screen_capture", "own_window", "save_file"]
 name = "长截图"
-description = "框选后按 F8，上下滚动自动拼接，固定顶栏和输入框只保留一次"
+description = "框选后上下滚动自动拼接，固定顶栏和输入框只保留一次"
 version = "0.1.0"
 executable = "plugins/scroll/target/debug/st-scroll.exe"

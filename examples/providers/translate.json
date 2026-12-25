@@ -1,0 +1,50 @@
+{
+  "api_version": 3,
+  "capability": "translate",
+  "id": "example.translate",
+  "name": "示例翻译",
+  "description": "本地协议演示，固定示例数据",
+  "version": "1.0.0",
+  "author": "Example",
+  "min_st_version": "0.8.0",
+  "platform": "windows-x86_64",
+  "mode": "once",
+  "input": "text",
+  "output": "text",
+  "entrypoints": [
+    "text-result"
+  ],
+  "network": false,
+  "settings": {
+    "test": true,
+    "fields": [
+      {
+        "kind": "choice",
+        "key": "source",
+        "label": "源语言",
+        "choices": [
+          "自动检测",
+          "英语",
+          "中文"
+        ],
+        "default": "自动检测"
+      },
+      {
+        "kind": "choice",
+        "key": "target",
+        "label": "目标语言",
+        "choices": [
+          "英语",
+          "中文"
+        ],
+        "default": "中文"
+      },
+      {
+        "kind": "text",
+        "key": "model",
+        "label": "模型",
+        "fetch": true
+      }
+    ]
+  }
+}

@@ -32,6 +32,10 @@ function Assert-V3Manifest($Manifest) {
         $Manifest.platform -cne 'windows-x86_64' -or $Manifest.executable_sha256 -cnotmatch '^[0-9a-f]{64}$') {
         throw '需要 API v3 插件清单'
     }
+    if ($Manifest.PSObject.Properties.Name -cnotcontains 'capability' -or
+        !(Test-Json -Json ($Manifest | ConvertTo-Json -Depth 16 -Compress) -SchemaFile "$PSScriptRoot/docs/v3/manifest.schema.json" -ErrorAction SilentlyContinue)) {
+        throw '需要包含 capability 的新版 API v3 插件清单'
+    }
     if ($Manifest.mode -ceq 'interactive') {
         if ($Manifest.id -cnotin 'st.recording','st.scroll' -or [version]$Manifest.min_st_version -lt [version]'0.7.0' -or
             !(Test-Json -Json ($Manifest | ConvertTo-Json -Depth 16 -Compress) -SchemaFile "$PSScriptRoot/docs/v3/manifest.schema.json" -ErrorAction SilentlyContinue)) {

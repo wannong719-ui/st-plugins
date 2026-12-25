@@ -1,15 +1,16 @@
 {
   "api_version": 3,
+  "capability": "image",
   "id": "example.image-to-text",
   "name": "图片尺寸",
   "description": "显示所选图片的宽度和高度",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Example",
-  "min_st_version": "0.6.0",
+  "min_st_version": "0.8.0",
   "platform": "windows-x86_64",
   "mode": "once",
   "input": "image",
   "output": "text",
-  "entrypoints": ["screenshot", "image-file", "pin", "history"],
+  "entrypoints": ["screenshot", "image-file"],
   "network": false
 }

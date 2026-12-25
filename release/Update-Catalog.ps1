@@ -32,48 +32,17 @@ try {
             git -C $Checkout add .gitattributes
         } else { throw 'catalog 分支已消失，请重新核对。' }
         $changed = $false
-        # v0.6.0 validates every manifest before checking min_st_version.
-        # Seed the complete catalog once from the verified text-only snapshot.
-        if (!(Test-Path "$Checkout/v3.1") -and (Test-Path "$Checkout/v3")) {
-            $null = & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3" -PublicKey $PublicKey
-            $null = New-Item -ItemType Directory "$Checkout/v3.1"
-            Copy-Item -LiteralPath "$Checkout/v3/index.json","$Checkout/v3/index.sig" -Destination "$Checkout/v3.1"
-            $changed = $true
-        }
-        # Earlier hosts reject the entire index if one package exceeds 64 MiB.
-        if (!(Test-Path "$Checkout/v3.2") -and (Test-Path "$Checkout/v3.1")) {
-            $null = & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3.1" -PublicKey $PublicKey
-            $null = New-Item -ItemType Directory "$Checkout/v3.2"
-            Copy-Item -LiteralPath "$Checkout/v3.1/index.json","$Checkout/v3.1/index.sig" -Destination "$Checkout/v3.2"
-            $changed = $true
-        }
-        # Earlier hosts validate the whole index before filtering by min_st_version.
-        if (!(Test-Path "$Checkout/v3.3") -and (Test-Path "$Checkout/v3.2")) {
-            $null = & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3.2" -PublicKey $PublicKey
-            $null = New-Item -ItemType Directory "$Checkout/v3.3"
-            Copy-Item -LiteralPath "$Checkout/v3.2/index.json","$Checkout/v3.2/index.sig" -Destination "$Checkout/v3.3"
-            $changed = $true
-        }
+        # Build an independent catalog. Never publish new manifests to older hosts.
         foreach ($item in $items) {
-            if (Merge-PluginCatalog $item $Checkout $key $PublicKey -Channel 'v3.3') { $changed = $true }
-            if ($item.manifest.mode -ceq 'interactive') { continue }
-            if (Merge-PluginCatalog $item $Checkout $key $PublicKey -Channel 'v3.2') { $changed = $true }
-            if ($item.manifest.id -ceq 'st.paddleocr-medium') { continue }
-            if (Merge-PluginCatalog $item $Checkout $key $PublicKey -Channel 'v3.1') { $changed = $true }
-            if ($item.manifest.output -ceq 'text' -and (Merge-PluginCatalog $item $Checkout $key $PublicKey)) {
-                $changed = $true
-            }
+            if (Merge-PluginCatalog $item $Checkout $key $PublicKey) { $changed = $true }
         }
         foreach ($file in $Package) {
-            & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3.3" -PublicKey $PublicKey -PackagePath $file
+            & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$Checkout/v3.4" -PublicKey $PublicKey -PackagePath $file
         }
         # Public assets must be verified before any catalog entry becomes visible.
         if ($BeforePush) { & $BeforePush; $BeforePush = $null }
         if (!$changed) { Write-Host "$Tag 已收录。"; return }
-        git -C $Checkout add --sparse -- v3.3/index.json v3.3/index.sig
-        if (Test-Path "$Checkout/v3.2/index.json") { git -C $Checkout add --sparse -- v3.2/index.json v3.2/index.sig }
-        if (Test-Path "$Checkout/v3.1/index.json") { git -C $Checkout add --sparse -- v3.1/index.json v3.1/index.sig }
-        if (Test-Path "$Checkout/v3/index.json") { git -C $Checkout add --sparse -- v3/index.json v3/index.sig }
+        git -C $Checkout add --sparse -- v3.4/index.json v3.4/index.sig
         git -C $Checkout commit -m "chore(catalog): 更新 $($Tag -join '、')"
         $PSNativeCommandUseErrorActionPreference = $false
         try { git -C $Checkout push origin "HEAD:$ref" }
