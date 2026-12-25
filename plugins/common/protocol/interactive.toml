@@ -2,6 +2,7 @@
 [[plugins]]
 api_version = 3
 id = "st.recording"
+capability = "interactive"
 name = "录屏协议测试"
 description = "模拟 25 秒会话，可从托盘停止或取消。不会采集、写文件或联网"
 category = "extension"

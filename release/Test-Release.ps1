@@ -156,7 +156,7 @@ try {
     $before = git -C $checkout rev-parse HEAD
     Update-TestCatalog $tag $package
     if ($before -ne (git -C $checkout rev-parse HEAD)) { throw '重复发布产生了新提交' }
-    $catalog = (Get-Content -Raw "$checkout/v3/index.json" | ConvertFrom-Json).plugins
+    $catalog = (Get-Content -Raw "$checkout/v3.4/index.json" | ConvertFrom-Json).plugins
     if ($catalog.Count -ne 4) { throw '合并后目录缺失插件' }
     foreach ($entry in $catalog) {
         $m = $entry.manifest
@@ -166,51 +166,29 @@ try {
         $category = if ($m.id -eq 'st.paddleocr') { 'ocr' } else { 'extension' }
         if ($m.category -cne $category -or !$m.builtin_icon -or $m.default_enabled -isnot [bool]) { throw '签名元数据错误' }
         $api = 3
-        $min = '0.6.0'
+        $min = '0.8.0'
         if ($m.id -in 'st.translate','st.textpick' -and !$m.settings.fields.Count) { throw '缺少设置字段' }
         if ($m.api_version -ne $api -or $m.min_st_version -ne $min) { throw '插件兼容性错误' }
     }
-    $oldHash = (Get-FileHash "$checkout/v3/index.json").Hash
-    $mark = New-TestRelease 'watermark-v0.1.0'
-    Update-TestCatalog 'watermark-v0.1.0' $mark
-    $full = (Get-Content -Raw "$checkout/v3.1/index.json" | ConvertFrom-Json).plugins
-    $watermark = $full.manifest | Where-Object id -eq 'st.watermark'
-    if ($full.Count -ne 5 -or (Get-FileHash "$checkout/v3/index.json").Hash -ne $oldHash -or
-        $watermark.output -cne 'image' -or $watermark.min_st_version -ne '0.6.1' -or
-        !(Test-Json -Json ($watermark | ConvertTo-Json -Depth 12 -Compress) -SchemaFile "$PSScriptRoot/../docs/v3/manifest.schema.json")) {
-        throw '水印目录兼容测试失败'
+    foreach ($release in 'watermark-v0.1.0','paddleocr-tiny-v0.3.0','paddleocr-medium-v0.3.0','recording-v0.1.0','scroll-v0.1.0'){
+        $file=New-TestRelease $release
+        Update-TestCatalog $release $file
     }
-    $tiny = New-TestRelease 'paddleocr-tiny-v0.3.0'
-    Update-TestCatalog 'paddleocr-tiny-v0.3.0' $tiny
-    $previous = (Get-FileHash "$checkout/v3.1/index.json").Hash
-    $medium = New-TestRelease 'paddleocr-medium-v0.3.0'
-    Update-TestCatalog 'paddleocr-medium-v0.3.0' $medium
-    $tiers = (Get-Content -Raw "$checkout/v3.2/index.json" | ConvertFrom-Json).plugins
-    if ($tiers.Count -ne 7 -or @($tiers.manifest | Where-Object category -eq 'ocr').Count -ne 3 -or
-        $previous -ne (Get-FileHash "$checkout/v3.1/index.json").Hash -or
-        (Get-Content -Raw "$checkout/v3/index.json").Contains('st.paddleocr-medium')) {
-        throw '三档 OCR 目录兼容测试失败'
+    $full = (Get-Content -Raw "$checkout/v3.4/index.json" | ConvertFrom-Json).plugins
+    if ($full.Count -ne 9 -or @($full.manifest | Where-Object capability -eq 'ocr').Count -ne 3 -or
+        @($full.manifest | Where-Object capability -eq 'interactive').Count -ne 2 -or
+        @($full.manifest | Where-Object capability -eq 'watermark').Count -ne 1) {throw '新版目录未覆盖所有扩展'}
+    foreach($channel in 'v3','v3.1','v3.2','v3.3'){
+        if(Test-Path "$checkout/$channel/index.json"){throw "旧目录被写入 $channel"}
     }
-    $previous = (Get-FileHash "$checkout/v3.2/index.json").Hash
-    $file = New-TestRelease 'recording-v0.1.0'
-    $item = Read-PluginPackage (Get-PluginRelease 'recording-v0.1.0') $file $pub
-    Assert-Rejected { Merge-PluginCatalog $item $checkout $signing $pub -Channel 'v3.2' } 'v3.3'
-    Update-TestCatalog 'recording-v0.1.0' $file
-    if ((Get-Content -Raw "$checkout/v3.3/index.json" | ConvertFrom-Json).plugins.Count -ne 8 -or
-        $previous -ne (Get-FileHash "$checkout/v3.2/index.json").Hash) { throw '交互目录隔离失败' }
-    $scroll = New-TestRelease 'scroll-v0.1.0'
-    Update-TestCatalog 'scroll-v0.1.0' $scroll
-    if ((Get-Content -Raw "$checkout/v3.3/index.json" | ConvertFrom-Json).plugins.Count -ne 9 -or
-        $previous -ne (Get-FileHash "$checkout/v3.2/index.json").Hash) { throw '长截图目录隔离失败' }
-    & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$checkout/v3.3" -PublicKey $pub -PackagePath $scroll
     $next = New-TestRelease 'textpick-v0.2.0'
     Update-TestCatalog 'textpick-v0.2.0' $next
-    & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$checkout/v3.3" -PublicKey $pub -PackagePath $file
+    & "$PSScriptRoot/../Test-Catalog.ps1" -Directory "$checkout/v3.4" -PublicKey $pub -PackagePath $file
     Assert-Rejected { Update-TestCatalog $tag $package } '禁止回退'
     $item = Read-PluginPackage (Get-PluginRelease 'textpick-v0.2.0') $next $pub
     $item.sha256 = '0' * 64
     Assert-Rejected { Merge-PluginCatalog $item $checkout $signing $pub } '同版本'
-    [IO.File]::AppendAllText("$checkout/v3/index.json", ' ')
+    [IO.File]::AppendAllText("$checkout/v3.4/index.json", ' ')
     Assert-Rejected { Merge-PluginCatalog $item $checkout $signing $pub } '签名无效'
     $zip = [IO.Compression.ZipFile]::Open($next, 'Update')
     try {

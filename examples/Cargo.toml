@@ -22,3 +22,7 @@ path = "image-to-text/main.rs"
 [[bin]]
 name = "image-to-image"
 path = "image-to-image/main.rs"
+
+[[bin]]
+name = "providers"
+path = "providers/main.rs"

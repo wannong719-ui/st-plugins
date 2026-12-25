@@ -1,0 +1,19 @@
+{
+  "api_version": 3,
+  "capability": "ocr",
+  "id": "example.ocr",
+  "name": "示例识别",
+  "description": "本地协议演示，固定示例数据",
+  "version": "1.0.0",
+  "author": "Example",
+  "min_st_version": "0.8.0",
+  "platform": "windows-x86_64",
+  "mode": "once",
+  "input": "image",
+  "output": "text",
+  "entrypoints": [
+    "screenshot"
+  ],
+  "network": false,
+  "category": "ocr"
+}

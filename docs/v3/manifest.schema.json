@@ -3,8 +3,9 @@
   "title": "ST 插件清单（仅 API v3）",
   "type": "object",
   "additionalProperties": false,
-  "required": ["api_version", "id", "name", "description", "version", "author", "min_st_version", "platform", "mode", "input", "output", "entrypoints", "network"],
+  "required": ["api_version", "capability", "id", "name", "description", "version", "author", "min_st_version", "platform", "mode", "input", "output", "entrypoints", "network"],
   "properties": {
+    "capability": { "enum": ["image","text","ocr","textpick","translate","watermark","interactive"] },
     "category": { "enum": ["extension", "ocr"] },
     "builtin_icon": { "enum": ["extension", "ocr", "qrcode", "textpick", "translate"] },
     "default_enabled": { "type": "boolean" },
@@ -54,13 +55,13 @@
       "const": "icon.png"
     },
     "mode": {
-      "enum": ["once", "session", "interactive"]
+      "enum": ["once", "interactive"]
     },
     "input": {
       "enum": ["image", "text", "frames", "region"]
     },
     "output": {
-      "enum": ["image", "text", "url", "file", "none"]
+      "enum": ["image", "text", "file"]
     },
     "entrypoints": {
       "type": "array",
@@ -68,7 +69,7 @@
       "maxItems": 6,
       "uniqueItems": true,
       "items": {
-        "enum": ["screenshot", "pin", "history", "text-result", "image-file", "hotkey"]
+        "enum": ["screenshot", "text-result", "image-file"]
       }
     },
     "permissions": { "const": ["screen_capture", "own_window", "save_file"] },
@@ -116,12 +117,11 @@
     {
       "if": { "properties": { "mode": { "const": "interactive" } } },
       "then": {
-        "required": ["permissions", "category"],
+        "required": ["permissions"],
         "properties": {
-          "id": { "enum": ["st.recording", "st.scroll"] }, "category": { "const": "extension" },
-          "homepage": false, "icon": false, "icon_sha256": false,
+          "network": {"const": false}, "capability": { "const": "interactive" }, "category": { "const": "extension" },
           "input": { "const": "region" }, "output": { "const": "file" },
-          "entrypoints": { "const": ["screenshot"] }, "network": { "const": false },
+          "entrypoints": { "const": ["screenshot"] },
           "settings": { "properties": {
             "test": { "const": false },
             "fields": { "items": { "properties": { "fetch": { "const": false } } } }
@@ -130,7 +130,7 @@
       },
       "else": { "properties": {
         "permissions": false, "input": { "not": { "const": "region" } },
-        "id": { "not": { "enum": ["st.recording", "st.scroll"] } }
+        "capability": { "not": { "const": "interactive" } }
       } }
     },
     {
@@ -152,49 +152,24 @@
       "if": { "properties": { "id": { "not": { "pattern": "^st\\." } } } },
       "then": {
         "properties": {
-          "category": false, "builtin_icon": false, "default_enabled": false,
-          "settings": { "properties": {
-            "test": false, "variation": false,
-            "fields": { "items": { "properties": { "fetch": false } } }
-          } }
+          "builtin_icon": false, "default_enabled": false
         }
       }
     },
     {
-      "if": {
-        "properties": {
-          "mode": {
-            "const": "session"
-          }
-        },
-        "required": ["mode"]
-      },
-      "then": {
-        "properties": {
-          "id": {
-            "pattern": "^st\\."
-          },
-          "input": {
-            "const": "frames"
-          },
-          "output": {
-            "enum": ["image", "file"]
-          },
-          "entrypoints": {
-            "items": {
-              "enum": ["screenshot", "hotkey"]
-            }
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "input": {
-            "enum": ["image", "text", "region"]
-          }
-        }
-      }
+      "if": {"properties":{"capability":{"const":"ocr"}}},
+      "then": {"required":["category"],"properties":{"category":{"const":"ocr"},"input":{"const":"image"},"output":{"const":"text"},"settings":false,"entrypoints":{"const":["screenshot"]}}},
+      "else": {"properties":{"category":{"const":"extension"}}}
     },
+    {
+      "if": {"properties":{"capability":{"enum":["translate","text"]}}},
+      "then": {"properties":{"input":{"const":"text"},"output":{"const":"text"}}},
+      "else": {"properties":{"input":{"enum":["image","region"]}}}
+    },
+    {"if":{"properties":{"capability":{"const":"translate"}}},"then":{"required":["settings"]}},
+    {"if":{"properties":{"capability":{"const":"textpick"}}},"then":{"properties":{"output":{"const":"text"},"entrypoints":{"contains":{"const":"screenshot"}}}}},
+    {"if":{"properties":{"capability":{"const":"watermark"}}},"then":{"properties":{"output":{"const":"image"}}}},
+    {"if":{"properties":{"capability":{"const":"image"}}},"then":{"properties":{"output":{"enum":["text","image"]}}}},
     {
       "if": {
         "properties": {
@@ -227,7 +202,7 @@
         "properties": {
           "entrypoints": {
             "items": {
-              "enum": ["screenshot", "pin", "history", "image-file", "hotkey"]
+              "enum": ["screenshot","image-file"]
             }
           }
         }
@@ -310,7 +285,7 @@
           "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
         },
         "kind": {
-          "enum": ["text", "url", "secret", "toggle", "choice", "file"]
+          "enum": ["text", "url", "secret", "toggle", "choice"]
         },
         "required": {
           "type": "boolean"

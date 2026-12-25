@@ -3,86 +3,95 @@
     "name": "二维码识别",
     "description": "在本机读取截图中的二维码",
     "api_version": 3,
-    "min_st_version": "0.6.0",
+    "min_st_version": "0.8.0",
     "category": "extension",
     "icon": "qrcode",
-    "default_enabled": true
+    "default_enabled": true,
+    "capability": "image"
   },
   "translate": {
     "name": "AI 翻译",
     "description": "截图翻译、划词翻译和输入框原位替换",
     "api_version": 3,
-    "min_st_version": "0.6.0",
+    "min_st_version": "0.8.0",
     "category": "extension",
     "icon": "translate",
-    "default_enabled": true
+    "default_enabled": true,
+    "capability": "translate"
   },
   "textpick": {
     "name": "截图取词",
-    "description": "F6 在截图上拖选和复制文字，本机识别",
+    "description": "在截图上拖选和复制文字，本机识别",
     "api_version": 3,
-    "min_st_version": "0.6.0",
+    "min_st_version": "0.8.0",
     "category": "extension",
     "icon": "textpick",
-    "default_enabled": true
+    "default_enabled": true,
+    "capability": "textpick"
   },
   "paddleocr-tiny": {
     "name": "PaddleOCR 极速版",
     "description": "适合短句和快速取词，占用内存较少",
     "api_version": 3,
-    "min_st_version": "0.6.0",
+    "min_st_version": "0.8.0",
     "category": "ocr",
     "icon": "ocr",
-    "default_enabled": true
+    "default_enabled": true,
+    "capability": "ocr"
   },
   "paddleocr": {
     "name": "PaddleOCR 标准版（推荐）",
     "description": "兼顾速度和准确率，适合日常截图，支持 50 种语言",
     "api_version": 3,
-    "min_st_version": "0.6.0",
+    "min_st_version": "0.8.0",
     "category": "ocr",
     "icon": "ocr",
-    "default_enabled": true
+    "default_enabled": true,
+    "capability": "ocr"
   },
   "paddleocr-medium": {
     "name": "PaddleOCR 高精度版",
     "description": "适合密集文字和复杂图片，识别耗时较长",
     "api_version": 3,
-    "min_st_version": "0.6.4",
+    "min_st_version": "0.8.0",
     "category": "ocr",
     "icon": "ocr",
-    "default_enabled": true
+    "default_enabled": true,
+    "capability": "ocr"
   },
   "watermark": {
     "name": "水印",
     "description": "添加明水印或嵌入隐藏图案，支持自动添加和离线提取",
     "api_version": 3,
-    "min_st_version": "0.6.1",
+    "min_st_version": "0.8.0",
     "category": "extension",
     "icon": "extension",
     "default_enabled": true,
-    "output": "image"
+    "output": "image",
+    "capability": "watermark"
   },
   "recording": {
     "name": "屏幕录制",
-    "description": "框选后按 F9 录制 GIF 或 MP4，视频可选录系统声音和麦克风",
+    "description": "框选后录制 GIF 或 MP4，视频可选录系统声音和麦克风",
     "api_version": 3,
-    "min_st_version": "0.7.0",
+    "min_st_version": "0.8.0",
     "category": "extension",
     "icon": "extension",
     "default_enabled": true,
     "mode": "interactive",
-    "output": "file"
+    "output": "file",
+    "capability": "interactive"
   },
   "scroll": {
     "name": "长截图",
-    "description": "框选后按 F8，上下滚动自动拼接，固定顶栏和输入框只保留一次",
+    "description": "框选后上下滚动自动拼接，固定顶栏和输入框只保留一次",
     "api_version": 3,
-    "min_st_version": "0.7.0",
+    "min_st_version": "0.8.0",
     "category": "extension",
     "icon": "extension",
     "default_enabled": true,
     "mode": "interactive",
-    "output": "file"
+    "output": "file",
+    "capability": "interactive"
   }
 }

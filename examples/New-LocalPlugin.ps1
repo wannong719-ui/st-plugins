@@ -6,18 +6,12 @@ param(
     [string]$OutputDirectory = '.'
 )
 $ErrorActionPreference = 'Stop'
-$limit = 64MB
+$limit = 256MB
 $source = Get-Item -LiteralPath $Manifest
 $program = Get-Item -LiteralPath $Executable
-if ($source.Length -gt 8KB -or $program.Length -gt $limit) { throw '清单不能超过 8 KiB，程序不能超过 64 MiB。' }
+if ($source.Length -gt 8KB -or $program.Length -gt $limit) { throw '清单不能超过 8 KiB，程序不能超过 256 MiB。' }
 & "$PSScriptRoot/Test-Manifests.ps1" -Manifest $source.FullName | Out-Host
 $m = Get-Content -Raw -LiteralPath $source.FullName -Encoding utf8 | ConvertFrom-Json -AsHashtable
-if ($m.input -eq 'text') {
-    if ($m.output -ne 'text') { throw '本地文字扩展目前只支持返回文字。' }
-} elseif ($m.output -notin 'image','text' -or
-          !($m.entrypoints -contains 'screenshot' -or $m.entrypoints -contains 'image-file')) {
-    throw '图片扩展需要 screenshot 或 image-file 入口，返回文字或图片。'
-}
 $exe = [IO.File]::ReadAllBytes($program.FullName)
 if ($exe.Length -lt 64 -or [BitConverter]::ToUInt16($exe,0) -ne 0x5a4d) { throw '需要 Windows x64 EXE。' }
 $pe = [BitConverter]::ToUInt32($exe,60)
@@ -52,7 +46,7 @@ try {
             try { $stream.Write($item.Value,0,$item.Value.Length) } finally { $stream.Dispose() }
         }
     } finally { $zip.Dispose() }
-    if ($buffer.Length -gt $limit) { throw '扩展包不能超过 64 MiB。' }
+    if ($buffer.Length -gt $limit) { throw '扩展包不能超过 256 MiB。' }
     $bytes = $buffer.ToArray()
     $hash = Get-ByteDigest $bytes
     if (Test-Path -LiteralPath $out) {
