@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "st-scroll"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "image",
  "st-capture-tools",
