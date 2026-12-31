@@ -277,7 +277,9 @@ impl Panel<'_> {
                 panel(&mut surface, l.size, 5. * dpi, bar);
             }
         }
-        panel(&mut surface, l.bar, 8. * dpi, bar);
+        if let Some(a) = l.bar {
+            panel(&mut surface, a, 8. * dpi, bar);
+        }
         let undo = self
             .edit
             .map_or_else(|| self.stitch.can_undo(), Editor::can_undo);
@@ -302,23 +304,27 @@ impl Panel<'_> {
             };
             icon(&mut surface, a, action, dpi * 0.92, color);
         }
-        panel(&mut surface, l.hint, 6. * dpi, bar);
-        let tip = if self.edit.is_some() {
-            format!("{size}    滚轮查看 · 拖动标注")
-        } else {
-            "上下滚动截取更多内容".into()
-        };
-        let msg = self
-            .hover
-            .map(Action::hint)
-            .or(self.warning)
-            .unwrap_or(&tip);
-        let color = if self.hover.is_none() && self.warning.is_some() {
-            if self.light { 0xab4c00 } else { 0xffbf56 }
-        } else {
-            fg
-        };
-        label(dib, l.hint, msg, dpi, color);
+        if let Some(hint) = l.hint {
+            panel(&mut surface, hint, 6. * dpi, bar);
+            let tip = if self.edit.is_some() {
+                format!("{size}    滚轮查看 · 拖动标注")
+            } else if l.bar.is_none() {
+                "长截图中 · Enter 复制 · Esc 取消".into()
+            } else {
+                "上下滚动截取更多内容".into()
+            };
+            let msg = self
+                .hover
+                .map(Action::hint)
+                .or(self.warning)
+                .unwrap_or(&tip);
+            let color = if self.hover.is_none() && self.warning.is_some() {
+                if self.light { 0xab4c00 } else { 0xffbf56 }
+            } else {
+                fg
+            };
+            label(dib, hint, msg, dpi, color);
+        }
         if l.preview.is_some() {
             label(dib, l.size, &size, dpi, fg);
         }
@@ -329,6 +335,51 @@ impl Panel<'_> {
 mod tests {
     use super::*;
     use image::{Rgba, RgbaImage};
+    #[test]
+    fn fallback_keeps_every_selected_pixel_transparent() -> Result<()> {
+        let screen = Area::new(-800, 0, 800, 600);
+        let mut dib = Dib::new(screen.w, screen.h)?;
+        for hole in [
+            Area::new(80, 90, 320, 320),
+            Area::new(0, 0, 800, 600),
+            Area::new(6, 4, 790, 588),
+            Area::new(0, 90, 800, 510),
+            Area::new(300, 0, 500, 600),
+            Area::new(0, 0, 500, 600),
+            Area::new(775, 0, 24, 600),
+        ] {
+            let stitch = Stitch::new(RgbaImage::from_pixel(
+                hole.w as _,
+                hole.h as _,
+                Rgba([120, 90, 20, 255]),
+            ))?;
+            for dpi in [1., 1.25, 1.5, 2.] {
+                let layout = Layout::new(screen, hole, dpi, stitch.dimensions(), None, false);
+                if hole.x == 80 {
+                    assert!(layout.bar.is_some() && layout.preview.is_some());
+                }
+                Panel {
+                    layout: &layout,
+                    stitch: &stitch,
+                    edit: None,
+                    light: dpi > 1.25,
+                    hover: Some(Action::Copy),
+                    warning: None,
+                }
+                .paint(&mut dib)?;
+                let pixels = dib.bytes();
+                for y in hole.y..hole.bottom() {
+                    let i = ((y * screen.w + hole.x) * 4) as usize;
+                    assert!(
+                        pixels[i..i + hole.w as usize * 4].iter().all(|&b| b == 0),
+                        "control inside {hole:?} at y={y}, dpi={dpi}"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn overlay_only_passes_mouse_inside_selection() -> Result<()> {
         let screen = Area::new(0, 0, 1200, 800);
@@ -354,7 +405,7 @@ mod tests {
         assert_eq!(s.dimensions(), (740, 870));
         let mut dib = Dib::new(screen.w, screen.h)?;
         for light in [false, true] {
-            let layout = Layout::new(screen, hole, 1.25, s.dimensions(), None);
+            let layout = Layout::new(screen, hole, 1.25, s.dimensions(), None, true);
             Panel {
                 layout: &layout,
                 stitch: &s,
@@ -369,7 +420,8 @@ mod tests {
             assert_eq!(alpha(hole.x, hole.y), 0);
             assert_eq!(alpha(hole.right() - 1, hole.bottom() - 1), 0);
             assert_eq!(alpha(1, 1), 137);
-            assert_eq!(alpha(layout.bar.x + 10, layout.bar.y + 10), 255);
+            let bar = layout.bar.unwrap();
+            assert_eq!(alpha(bar.x + 10, bar.y + 10), 255);
             let preview = layout.preview.unwrap();
             assert_eq!(alpha(preview.x + 5, preview.y + 5), 255);
             let marker = |y: i32| {

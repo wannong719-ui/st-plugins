@@ -1,6 +1,11 @@
 use crate::{Result, layout::Action, screen::Area};
 use st_plugin_protocol::interactive::{self, Command, Event};
-use std::{cell::RefCell, collections::VecDeque, io, ptr::null_mut};
+use std::{
+    cell::RefCell,
+    collections::VecDeque,
+    io::{self, Write},
+    ptr::null_mut,
+};
 use windows_sys::{
     Win32::{
         Foundation::*,
@@ -134,6 +139,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
 pub struct Window {
     pub hwnd: HWND,
     pub dpi: f32,
+    pub excluded: bool,
 }
 impl Window {
     pub fn open(screen: Area) -> Result<Self> {
@@ -169,12 +175,21 @@ impl Window {
                 .max(1.)
                 .min(screen.w as f32 / 360.)
                 .min(screen.h as f32 / 280.);
-            let win = Self { hwnd, dpi };
-            // A nearly fullscreen selection can place controls inside the hole.
-            if SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) == 0 {
-                return Err("无法从采集中排除长截图界面");
+            let excluded = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) != 0;
+            if !excluded {
+                let error = GetLastError();
+                let msg = format!(
+                    "st.scroll: SetWindowDisplayAffinity failed ({error}), using outside controls"
+                );
+                let _ = writeln!(io::stderr(), "{msg}");
+                let wide: Vec<_> = msg.encode_utf16().chain([0]).collect();
+                windows_sys::Win32::System::Diagnostics::Debug::OutputDebugStringW(wide.as_ptr());
             }
-            Ok(win)
+            Ok(Self {
+                hwnd,
+                dpi,
+                excluded,
+            })
         }
     }
     pub fn start(&self) -> Result<()> {
@@ -219,7 +234,9 @@ impl Window {
         self.keys(false);
         unsafe {
             KillTimer(self.hwnd, 1);
-            SetWindowDisplayAffinity(self.hwnd, WDA_NONE);
+            if self.excluded {
+                SetWindowDisplayAffinity(self.hwnd, WDA_NONE);
+            }
             let style = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
             SetWindowLongW(
                 self.hwnd,

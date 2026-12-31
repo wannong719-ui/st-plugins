@@ -42,9 +42,9 @@ pub struct Layout {
     pub screen: Area,
     pub hole: Area,
     pub dpi: f32,
-    pub bar: Area,
+    pub bar: Option<Area>,
     pub buttons: Vec<(Area, Action)>,
-    pub hint: Area,
+    pub hint: Option<Area>,
     pub preview: Option<Area>,
     pub size: Area,
 }
@@ -55,6 +55,7 @@ impl Layout {
         dpi: f32,
         dimensions: (u32, u32),
         edit: Option<&Editor>,
+        excluded: bool,
     ) -> Self {
         let px = |n: i32| (n as f32 * dpi).round() as i32;
         let (w, h) = (screen.w, screen.h);
@@ -77,37 +78,85 @@ impl Layout {
             };
             (clamp_x(hole.right() - bw, bw), y)
         };
-        let bar = Area::new(bx, by, bw, bh);
-        let buttons = actions
-            .iter()
-            .enumerate()
-            .map(|(i, &action)| {
-                (
-                    Area::new(bx + margin + i as i32 * step, by, step, bh),
-                    action,
-                )
+        // Without display affinity even a single visible control in the hole
+        // becomes part of the next frame. Keep positions stable across ticks.
+        let outside = edit.is_none() && !excluded;
+        let place = |a: Area, occupied: Option<Area>| {
+            if !outside {
+                return Some(a);
+            }
+            [
+                a,
+                Area {
+                    y: hole.y - gap - a.h,
+                    ..a
+                },
+                Area {
+                    y: hole.bottom() + gap,
+                    ..a
+                },
+                Area {
+                    x: hole.right() + gap,
+                    ..a
+                },
+                Area {
+                    x: hole.x - gap - a.w,
+                    ..a
+                },
+            ]
+            .into_iter()
+            .find(|r| {
+                r.x >= 0
+                    && r.y >= 0
+                    && r.right() <= w
+                    && r.bottom() <= h
+                    && !r.overlaps(hole)
+                    && !occupied.is_some_and(|b| r.overlaps(b))
+            })
+        };
+        let bar = place(Area::new(bx, by, bw, bh), None);
+        let buttons = bar
+            .into_iter()
+            .flat_map(|b| {
+                actions.iter().enumerate().map(move |(i, &action)| {
+                    (
+                        Area::new(b.x + margin + i as i32 * step, b.y, step, bh),
+                        action,
+                    )
+                })
             })
             .collect();
         let (mut iw, mut ih) = (dimensions.0 as i32, dimensions.1 as i32);
         let hint_width = px(if edit.is_some() { 252 } else { 206 }).min(w - 2 * gap);
-        let hy = if bar.bottom() <= hole.y {
-            bar.y - hint_height - gap
+        let hy = if let Some(b) = bar
+            && b.bottom() <= hole.y
+        {
+            b.y - hint_height - gap
         } else if hole.y >= hint_height + gap {
             hole.y - hint_height - gap
-        } else if bar.bottom() + gap + hint_height <= h {
-            bar.bottom() + gap
+        } else if let Some(b) = bar
+            && b.bottom() + gap + hint_height <= h
+        {
+            b.bottom() + gap
         } else {
             gap
         };
-        let hint = if edit.is_some() {
-            Area::new((w - hint_width) / 2, gap, hint_width, hint_height)
-        } else {
-            Area::new(clamp_x(hole.x, hint_width), hy, hint_width, hint_height)
-        };
+        let hint = place(
+            if edit.is_some() {
+                Area::new((w - hint_width) / 2, gap, hint_width, hint_height)
+            } else {
+                Area::new(clamp_x(hole.x, hint_width), hy, hint_width, hint_height)
+            },
+            bar,
+        );
         // Narrow selections can be smaller than the toolbar or the hint.
         // Reserve their full horizontal span before choosing a preview side.
-        let right_edge = hole.right().max(hint.right()).max(bar.right());
-        let left_edge = hole.x.min(hint.x).min(bar.x);
+        let mut right_edge = hole.right();
+        let mut left_edge = hole.x;
+        for a in [bar, hint].into_iter().flatten() {
+            right_edge = right_edge.max(a.right());
+            left_edge = left_edge.min(a.x);
+        }
         let right = w - right_edge - gap * 2;
         let left = left_edge - gap * 2;
         let (available, side) = if right >= min {
@@ -120,7 +169,10 @@ impl Layout {
         let max_w = available.min(px(320));
         // If the preview has to float over the page, reserve a clear strip
         // above or below the controls for both the image and its dimensions.
-        let (top_limit, bottom_limit) = if side == 0 {
+        let (top_limit, bottom_limit) = if side == 0
+            && let Some(bar) = bar
+            && !outside
+        {
             let start = 2 * gap + hint_height;
             if bar.y - start >= h - bar.bottom() {
                 (start, bar.y - gap)
@@ -145,9 +197,12 @@ impl Layout {
             _ => w - gap - span,
         };
         let top = hole.bottom().clamp(ih + top_limit, image_bottom) - ih;
-        let preview = edit
-            .is_none()
-            .then_some(Area::new(anchor + (span - iw) / 2, top, iw, ih));
+        let preview = (edit.is_none() && (!outside || side != 0)).then_some(Area::new(
+            anchor + (span - iw) / 2,
+            top,
+            iw,
+            ih,
+        ));
         let size = Area::new(
             anchor + (span - size_w) / 2,
             top + ih + px(4),
@@ -177,6 +232,31 @@ impl Layout {
 mod tests {
     use super::*;
     #[test]
+    fn fallback_moves_click_targets_and_restores_editor_controls() {
+        let screen = Area::new(-1200, -200, 1200, 800);
+        let dimensions = (840, 1600);
+        for hole in [
+            Area::new(0, 80, 1200, 720),
+            Area::new(0, 0, 840, 800),
+            Area::new(360, 0, 840, 800),
+        ] {
+            let layout = Layout::new(screen, hole, 1.5, dimensions, None, false);
+            let bar = layout.bar.unwrap();
+            assert!(!bar.overlaps(hole));
+            assert_eq!(layout.hit(bar.right() - 30, bar.y + 20), Some(Copy));
+            assert_eq!(layout.hit(hole.right() - 45, 750), None);
+        }
+        let full = Area::new(0, 0, screen.w, screen.h);
+        let layout = Layout::new(screen, full, 1.5, dimensions, None, false);
+        assert!(layout.buttons.is_empty());
+        assert!(layout.bar.is_none() && layout.hint.is_none() && layout.preview.is_none());
+        let editor = Editor::new(screen, dimensions, 1.5);
+        let layout = Layout::new(screen, full, 1.5, dimensions, Some(&editor), false);
+        assert_eq!(layout.buttons.len(), EDIT.len());
+        assert!(layout.bar.is_some() && layout.hint.is_some());
+    }
+
+    #[test]
     fn placement_at_monitor_edges_and_fractional_dpi() {
         for dpi in [1., 1.25, 1.5, 2.] {
             let screen = Area::new(-1920, -200, 1920, 1080);
@@ -190,21 +270,17 @@ mod tests {
                 Area::new(12, 50, 24, 300),
                 Area::new(1880, 50, 24, 300),
             ] {
-                let layout = Layout::new(screen, hole, dpi, (600, 14000), None);
+                let layout = Layout::new(screen, hole, dpi, (600, 14000), None, true);
                 let preview = layout.preview.unwrap();
-                for a in [preview, layout.bar, layout.hint, layout.size] {
+                let bar = layout.bar.unwrap();
+                let hint = layout.hint.unwrap();
+                for a in [preview, bar, hint, layout.size] {
                     assert!(
                         a.x >= 0 && a.y >= 0 && a.right() <= screen.w && a.bottom() <= screen.h
                     );
                 }
-                for a in [preview, layout.size, layout.hint] {
-                    let b = layout.bar;
-                    assert!(
-                        a.right() <= b.x
-                            || a.x >= b.right()
-                            || a.bottom() <= b.y
-                            || a.y >= b.bottom()
-                    );
+                for a in [preview, layout.size, hint] {
+                    assert!(!a.overlaps(bar));
                 }
                 if hole.x == 20 {
                     assert!(preview.x > hole.right());
@@ -212,10 +288,7 @@ mod tests {
                 if hole.x == 1220 {
                     assert!(preview.right() < hole.x);
                 }
-                assert_eq!(
-                    layout.hit(layout.bar.right() - 25, layout.bar.y + 10),
-                    Some(Copy)
-                );
+                assert_eq!(layout.hit(bar.right() - 25, bar.y + 10), Some(Copy));
             }
         }
     }

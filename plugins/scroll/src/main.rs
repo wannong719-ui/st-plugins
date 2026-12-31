@@ -35,7 +35,11 @@ impl App {
             self.window.dpi,
             self.stitch.dimensions(),
             self.editor.as_ref(),
+            self.window.excluded,
         );
+        self.present()
+    }
+    fn present(&mut self) -> Result<()> {
         paint::Panel {
             layout: &self.layout,
             stitch: &self.stitch,
@@ -55,16 +59,20 @@ impl App {
             return Ok(false);
         };
         let before = self.warning;
+        let had_undo = self.stitch.can_undo();
         self.warning = match self.stitch.append(&frame) {
             Ok(Progress::Appended | Progress::Prepended | Progress::Repositioned) => {
                 self.warning = None;
-                return Ok(true);
+                // In compatibility mode a full monitor may have no visible UI.
+                return Ok(self.layout.preview.is_some()
+                    || (self.layout.bar.is_some() && had_undo != self.stitch.can_undo())
+                    || (self.layout.hint.is_some() && before.is_some()));
             }
             Ok(Progress::Unchanged) => None,
             Ok(Progress::NoMatch) => Some("请滚回已截区域，再慢慢滚动"),
             Err(msg) => Some(msg),
         };
-        Ok(before != self.warning)
+        Ok(self.layout.hint.is_some() && before != self.warning)
     }
     fn stop(&mut self) -> Result<()> {
         if self.capture.take().is_some() {
@@ -247,7 +255,14 @@ fn run() -> Result<bool> {
         DwmFlush();
     }
     let stitch = Stitch::new(capture.read()?.ok_or("无法读取首帧")?)?;
-    let layout = Layout::new(screen, hole, window.dpi, stitch.dimensions(), None);
+    let layout = Layout::new(
+        screen,
+        hole,
+        window.dpi,
+        stitch.dimensions(),
+        None,
+        window.excluded,
+    );
     let mut app = App {
         window,
         frame,
@@ -263,7 +278,7 @@ fn run() -> Result<bool> {
         pressed: None,
         warning: None,
     };
-    app.draw()?;
+    app.present()?;
     app.window.start()?;
     interactive::emit(Event::Recording)?;
     app.run()
